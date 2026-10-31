@@ -933,7 +933,12 @@ async function loadBillingStatus() {
         pastDueSince: data.past_due_since || null,
         tier: data.subscription_tier || null,
         periodEnd: data.current_period_end || null,
-        trialEndsAt: data.trial_ends_at || null
+        trialEndsAt: data.trial_ends_at || null,
+        // a plan change that has already been announced (set by the plan-sync function)
+        pendingTier: data.pending_tier || null,
+        pendingAt: data.pending_effective_at || null,
+        pendingAmount: data.pending_basis_amount == null ? null : Number(data.pending_basis_amount),
+        pendingMonth: data.pending_basis_month || null
       };
     }
   } catch (e) { /* stay fully usable */ }
@@ -1007,30 +1012,50 @@ async function deleteMyAccount() {
   window.location.href = 'auth.html?deleted=1';
 }
 
-// ── PLAN FIT (gentle nudge) ──────────────────────────────
+// ── PLAN FIT & AUTOMATIC PLAN CHANGES ────────────────────
 // The plans are priced by how much is billed through Novium each month. Nothing is
-// locked or blocked over this — when the invoices created THIS calendar month add up
-// to more than the plan's range, a note suggests the plan that fits. Computed here in
-// the browser from the invoices already loaded; nothing new is stored or sent.
+// locked or blocked over this. The server (the plan-sync function) looks at the previous
+// full month's invoices a few days before each renewal and, if a different plan fits,
+// emails the customer and records it on their profile (pending_*); the new price then
+// starts with that renewal. This file only SHOWS that: no one has to switch plans by hand.
+// The "billed this month" figure is computed here from the invoices already loaded.
 const PLAN_LIMITS = { starter: 2000, growing: 6000, established: Infinity };
-const PLAN_ORDER = ['starter', 'growing', 'established'];
 function monthKey(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
 function billedThisMonth() {
   const key = monthKey(new Date());
   return history.reduce((s, h) => ((h.date || '').startsWith(key) ? s + (Number(h.total) || 0) : s), 0);
 }
-// → null (not applicable) or { billed, limit, over, suggested }
+// → null (not applicable) or { billed, limit, over }
 function planFit() {
   if (!hasSubscription() || isDemoMode) return null;
   const limit = PLAN_LIMITS[billingInfo.tier];
   if (limit === undefined) return null; // unknown plan name
   const billed = billedThisMonth();
-  const over = billed > limit;
-  const suggested = over ? PLAN_ORDER.find(p => PLAN_LIMITS[p] >= billed) : null;
-  return { billed, limit, over, suggested };
+  return { billed, limit, over: billed > limit };
 }
 const money0 = (n) => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-function nudgeDismissKey() { return 'novium_plan_nudge_' + monthKey(new Date()) + '_' + (billingInfo?.tier || ''); }
+// → null, or the announced plan change that is still to come:
+//   { from, to, date, text }  (from/to are PLAN_INFO entries; text is a ready-to-show sentence)
+function pendingPlanChange() {
+  if (!hasSubscription() || isDemoMode) return null;
+  const b = billingInfo;
+  const to = PLAN_INFO[b.pendingTier], from = PLAN_INFO[b.tier];
+  if (!to || !b.pendingAt || b.pendingTier === b.tier) return null;
+  const when = new Date(b.pendingAt);
+  if (isNaN(when.getTime()) || when.getTime() < Date.now() - 6 * 3600 * 1000) return null; // already past
+  const dateTxt = when.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  let basis = '';
+  const m = /^(\d{4})-(\d{2})$/.exec(b.pendingMonth || '');
+  if (m && b.pendingAmount != null && !isNaN(b.pendingAmount)) {
+    const monthName = new Date(Number(m[1]), Number(m[2]) - 1, 15).toLocaleDateString('en-US', { month: 'long' });
+    basis = `, based on the ${money0(b.pendingAmount)} you billed in ${monthName}`;
+  }
+  return { from, to, date: dateTxt,
+    text: `Your plan will change from ${from ? from[0] : 'your current plan'} to ${to[0]} (${to[1]}) on ${dateTxt}${basis}. No action is needed — the new price simply starts with that renewal.` };
+}
+function nudgeDismissKey() {
+  return 'novium_plan_nudge_' + (billingInfo?.pendingTier || '') + '_' + String(billingInfo?.pendingAt || '').slice(0, 10);
+}
 function dismissPlanNudge() {
   try { localStorage.setItem(nudgeDismissKey(), '1'); } catch (e) { /* fine */ }
   renderPlanNudge();
@@ -1039,17 +1064,14 @@ function renderPlanNudge() {
   const el = document.getElementById('plan-nudge');
   if (!el) return;
   const hide = () => { el.style.display = 'none'; el.innerHTML = ''; };
-  const fit = planFit();
-  // The payment-failed banner takes priority; and only show this when over the range
-  if (!fit || !fit.over || billingState().mode !== 'ok') { hide(); return; }
+  const change = pendingPlanChange();
+  // The payment-failed banner takes priority; this only shows once a change has been announced
+  if (!change || billingState().mode !== 'ok') { hide(); return; }
   try { if (localStorage.getItem(nudgeDismissKey())) { hide(); return; } } catch (e) { /* show it */ }
-  const cur = PLAN_INFO[billingInfo.tier];
-  const sug = PLAN_INFO[fit.suggested];
   el.style.display = 'block';
   el.innerHTML = `<div style="background:var(--gold2);color:#3a2a00;padding:10px 24px;display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;font-size:13px;line-height:1.45;box-shadow:0 2px 8px rgba(0,0,0,.12);">
-    <span>📈 <strong>You've billed ${esc(money0(fit.billed))} this month</strong>, above your ${esc(cur ? cur[0] : 'current')} plan's ${esc(money0(fit.limit))} range. Please switch to the <strong>${esc(sug ? sug[0] : 'next')}</strong> plan${sug ? ' (' + esc(sug[1]) + ')' : ''}.</span>
-    <button class="btn btn-sm" style="background:#16130f;color:#fff;" onclick="openBillingPortal()">Change plan</button>
-    <button class="btn btn-ghost btn-sm" onclick="dismissPlanNudge()" title="Hide this for the rest of the month">✕</button>
+    <span>📈 ${esc(change.text)}</span>
+    <button class="btn btn-ghost btn-sm" onclick="dismissPlanNudge()" title="Hide this message">✕</button>
   </div>`;
 }
 
@@ -1084,11 +1106,12 @@ function renderSubscriptionSection() {
       <div style="font-size:12px;color:${st.mode === 'ok' ? 'var(--ink3)' : '#b3261e'};margin-top:3px;">${esc(statusTxt)}</div>
     </div>
     ${(() => {
+      const change = pendingPlanChange();
+      const changeHtml = change ? `<div style="font-size:12px;margin:-2px 0 10px;padding:9px 12px;background:var(--gold-light);border-radius:var(--r-sm);color:#3a2a00;line-height:1.5;">📈 ${esc(change.text)}</div>` : '';
       const fit = planFit();
-      if (!fit || fit.limit === Infinity) return '';
-      const sug = fit.suggested && PLAN_INFO[fit.suggested];
-      return `<div style="font-size:12px;margin:-2px 0 10px;color:${fit.over ? '#b3261e' : 'var(--ink3)'};line-height:1.5;">${fit.over
-        ? '📈 Billed this month: <strong>' + esc(money0(fit.billed)) + '</strong> — above your plan\'s ' + esc(money0(fit.limit)) + ' range. Please switch to the <strong>' + esc(sug ? sug[0] : 'next') + '</strong> plan.'
+      if (!fit || fit.limit === Infinity) return changeHtml;
+      return changeHtml + `<div style="font-size:12px;margin:-2px 0 10px;color:var(--ink3);line-height:1.5;">${fit.over
+        ? 'Billed this month: <strong>' + esc(money0(fit.billed)) + '</strong> — above your plan\'s ' + esc(money0(fit.limit)) + ' range. Your plan is set automatically from your previous month\'s billing, so there is nothing to switch by hand.'
         : 'Billed this month: ' + esc(money0(fit.billed)) + ' of ' + esc(money0(fit.limit)) + ' covered by your plan.'}</div>`;
     })()}
     <button class="btn btn-outline btn-sm" style="width:100%;" onclick="openBillingPortal()">Manage subscription</button>
@@ -4898,7 +4921,7 @@ function showToast(icon, msg) { const t = document.getElementById('toast'); docu
 // >>> RELEASE CHECKLIST: change APP_VERSION below every time a new version is published
 // >>> (any change to this file that people should pick up). Forgetting is harmless (no
 // >>> banner appears for that release) but means old tabs are not told.
-const APP_VERSION = '2026-11-01.2';
+const APP_VERSION = '2026-11-01.3';
 const VERSION_CHECK_EVERY_MS = 10 * 60 * 1000;
 let lastVersionCheck = 0;
 let newVersionShown = null;
