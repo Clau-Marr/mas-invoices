@@ -97,7 +97,11 @@ input:focus{border-color:var(--teal);background:white;}
       </div>
       <div class="agree">
         <input type="checkbox" id="signup-agree">
-        <label class="agree-text" for="signup-agree">I am 18 or older and I'm using Novium for my business. I agree to the <a href="https://getnovium.com/terms.html" target="_blank" rel="noopener">Terms of Service</a> and the <a href="https://getnovium.com/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</label>
+        <label class="agree-text" for="signup-agree">I am 18 or older and I'm using Novium for my business. I agree to the <a href="https://getnovium.com/terms.html" target="_blank" rel="noopener">Terms of Service</a>.</label>
+      </div>
+      <div class="agree">
+        <input type="checkbox" id="signup-ack-privacy">
+        <label class="agree-text" for="signup-ack-privacy">I have read and acknowledge the <a href="https://getnovium.com/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</label>
       </div>
       <button class="btn btn-primary" id="signup-btn" onclick="handleSignUp()">Create Account</button>
     </div>
@@ -152,6 +156,13 @@ let recoveryMode = linkParams.get('type') === 'recovery';
 const linkError = linkParams.get('error_description') || linkParams.get('error');
 
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+// The "Last updated" date of the Terms and Privacy Policy that are live on getnovium.com.
+// They are sent along with the sign-up and the database records them (consent_log) together
+// with the account and the time, so there is proof of exactly which version was accepted.
+// UPDATE THESE whenever either document is republished with a new "Last updated" date.
+const TERMS_VERSION = '2026-09-19';
+const PRIVACY_VERSION = '2026-09-25';
 
 // Show exactly one of: signin, signup, forgot, newpass. The Sign In / Create Account
 // tabs only belong with the first two.
@@ -214,14 +225,23 @@ async function handleSignUp() {
   if (password.length < 8) { showMsg('Password must be at least 8 characters.', 'error'); return; }
   if (password !== confirm) { showMsg('Passwords do not match.', 'error'); return; }
   if (!document.getElementById('signup-agree').checked) {
-    showMsg('Please confirm that you are 18 or older and agree to the Terms of Service and Privacy Policy.', 'error');
+    showMsg('Please confirm that you are 18 or older and agree to the Terms of Service.', 'error');
+    return;
+  }
+  if (!document.getElementById('signup-ack-privacy').checked) {
+    showMsg('Please confirm that you have read the Privacy Policy.', 'error');
     return;
   }
 
   const btn = document.getElementById('signup-btn');
   btn.disabled = true; btn.textContent = 'Creating account…';
 
-  const { data, error } = await supabaseClient.auth.signUp({ email, password });
+  // The document versions travel with the sign-up; a database trigger copies them, with the
+  // account id and a server-side timestamp, into the consent_log table.
+  const { data, error } = await supabaseClient.auth.signUp({
+    email, password,
+    options: { data: { consent_terms_version: TERMS_VERSION, consent_privacy_version: PRIVACY_VERSION } }
+  });
 
   btn.disabled = false; btn.textContent = 'Create Account';
 
