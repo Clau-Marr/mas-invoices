@@ -743,13 +743,13 @@ textarea{resize:vertical;min-height:70px;}
 <div class="modal-bg" id="settings-modal" style="display:none" onclick="if(event.target===this)closeModal('settings-modal')">
 <div class="modal" style="max-width:480px;">
   <div class="modal-title">Business settings</div>
-  <p style="font-size:13px;color:var(--ink3);margin-bottom:18px;">This shows in the header of every invoice you generate.</p>
+  <p style="font-size:13px;color:var(--ink3);margin-bottom:18px;">This shows in the header of every invoice you generate. Your business name and mailing address (marked *) are required before you can create an invoice.</p>
   <div class="form-grid" style="margin-bottom:6px;">
-    <div class="fg"><label>Business name</label><input type="text" id="set-business-name" placeholder="Your business or agency name"></div>
+    <div class="fg"><label>Business name *</label><input type="text" id="set-business-name" placeholder="Your business or agency name"></div>
     <div class="fg"><label>Tagline (optional)</label><input type="text" id="set-tagline" placeholder="e.g. Medical Interpretation Services"></div>
     <div class="fg"><label>Your name</label><input type="text" id="set-name" placeholder="Full name"></div>
-    <div class="fg"><label>Mailing address line 1</label><input type="text" id="set-addr1" placeholder="123 Main St"></div>
-    <div class="fg"><label>City, State, ZIP</label><input type="text" id="set-addr2" placeholder="City, State ZIP"></div>
+    <div class="fg"><label>Mailing address line 1 *</label><input type="text" id="set-addr1" placeholder="123 Main St"></div>
+    <div class="fg"><label>City, State, ZIP *</label><input type="text" id="set-addr2" placeholder="City, State ZIP"></div>
   </div>
 
   <div class="modal-actions" style="margin-top:18px;">
@@ -1168,6 +1168,27 @@ function requireActiveAccount() {
   }
   if (mode !== 'suspended') return true;
   showToast('🔒', 'Account is read-only — update your payment method to create new invoices');
+  return false;
+}
+
+// An invoice must say who it is from, so the business name and mailing address have to be
+// filled in before the first invoice can be created. Returns the labels that are still empty.
+function missingBusinessInfo() {
+  const b = businessInfo || {};
+  const missing = [];
+  if (!(b.businessName || '').trim()) missing.push('business name');
+  if (!(b.addr1 || '').trim()) missing.push('mailing address');
+  if (!(b.addr2 || '').trim()) missing.push('city, state and ZIP');
+  return missing;
+}
+
+// Returns true if the business info is complete; otherwise opens Business settings and says what is missing.
+function requireBusinessInfo() {
+  if (isDemoMode) return true; // demo data is never a real invoice
+  const missing = missingBusinessInfo();
+  if (!missing.length) return true;
+  showToast('📝', 'Add your ' + missing.join(', ') + ' in Business settings first — it appears on every invoice');
+  openSettingsModal();
   return false;
 }
 
@@ -3203,6 +3224,7 @@ function generateBatchInvoice() {
 // ── INVOICE ───────────────────────────────────────────────
 function goToStep3() {
   if (!requireActiveAccount()) return;
+  if (!requireBusinessInfo()) return;
   const sel = getSelected();
   if (!sel.length) { showToast('⚠️', 'Select at least one assignment'); return; }
 
@@ -3718,7 +3740,10 @@ function saveSettings() {
   };
   saveData();
   closeModal('settings-modal');
-  showToast('✅', 'Business info saved');
+  const missing = missingBusinessInfo();
+  showToast(missing.length ? '📝' : '✅', missing.length
+    ? 'Business info saved — still needed before your first invoice: ' + missing.join(', ')
+    : 'Business info saved');
   renderInvoice();
 }
 
@@ -4873,7 +4898,7 @@ function showToast(icon, msg) { const t = document.getElementById('toast'); docu
 // >>> RELEASE CHECKLIST: change APP_VERSION below every time a new version is published
 // >>> (any change to this file that people should pick up). Forgetting is harmless (no
 // >>> banner appears for that release) but means old tabs are not told.
-const APP_VERSION = '2026-11-01.1';
+const APP_VERSION = '2026-11-01.2';
 const VERSION_CHECK_EVERY_MS = 10 * 60 * 1000;
 let lastVersionCheck = 0;
 let newVersionShown = null;
