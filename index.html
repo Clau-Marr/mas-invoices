@@ -723,6 +723,7 @@ textarea{resize:vertical;min-height:70px;}
     </div>
     <div class="fg full"><label>Note (optional)</label>
       <input type="text" id="pay-notes" placeholder="Optional note">
+      <div style="font-size:11px;color:var(--ink3);margin-top:4px;line-height:1.5;">For your own reference (check number, date received). Please don't enter diagnoses, treatment details or other clinical information.</div>
     </div>
   </div>
   <div class="modal-actions">
@@ -4921,7 +4922,7 @@ function showToast(icon, msg) { const t = document.getElementById('toast'); docu
 // >>> RELEASE CHECKLIST: change APP_VERSION below every time a new version is published
 // >>> (any change to this file that people should pick up). Forgetting is harmless (no
 // >>> banner appears for that release) but means old tabs are not told.
-const APP_VERSION = '2026-11-01.3';
+const APP_VERSION = '2026-11-02.1';
 const VERSION_CHECK_EVERY_MS = 10 * 60 * 1000;
 let lastVersionCheck = 0;
 let newVersionShown = null;
