@@ -777,18 +777,6 @@ textarea{resize:vertical;min-height:70px;}
       </button>
     </div>
     </div>
-
-    <div class="divider" style="margin:14px 0;"></div>
-    <div style="font-size:13px;font-weight:500;margin-bottom:8px;">Optional: 1-on-1 setup call — $50/hr</div>
-    <div style="display:flex;gap:8px;align-items:center;">
-      <select id="setup-call-hours" style="width:90px;flex-shrink:0;">
-        <option value="1">1 hour</option>
-        <option value="2">2 hours</option>
-        <option value="3">3 hours</option>
-        <option value="4">4 hours</option>
-      </select>
-      <button class="btn btn-outline btn-sm" style="flex:1;" onclick="bookSetupCall()">Book call</button>
-    </div>
   </div>
 
   <div class="divider"></div>
@@ -892,10 +880,6 @@ const CHECKOUT_PRICES = {
   growing: 'price_1U6bmY5KGdcWMYz3Qme0RHEO',
   established: 'price_1U6bnR5KGdcWMYz3TxjnIGMd'
 };
-
-// The 1-on-1 setup call is billed hourly as a ONE-TIME purchase, not a
-// monthly subscription — separate from the three plans above.
-const SETUP_CALL_PRICE_ID = 'price_1U6edq5KGdcWMYz3jLHzWEyo';
 
 // Sends the signed-in user to a real, secure Stripe checkout page for the
 // chosen plan. The actual charge never happens inside Novium itself — this
@@ -1249,38 +1233,6 @@ async function openBillingPortal() {
     else showToast('⚠️', data.error || 'Could not open the billing page');
   } catch (e) {
     showToast('⚠️', 'Billing page error: ' + e.message);
-  }
-}
-
-// Books the 1-on-1 setup call for whatever number of hours is selected —
-// a one-time purchase (mode: 'payment'), unlike the monthly subscriptions
-// above (mode: 'subscription' is the function's default, so we tell it
-// explicitly here to use 'payment' instead).
-async function bookSetupCall() {
-  const hoursSelect = document.getElementById('setup-call-hours');
-  const hours = Math.max(1, parseInt(hoursSelect?.value) || 1);
-  if (!currentUser) { showToast('⚠️', 'Please sign in first'); return; }
-
-  showToast('🔄', 'Opening secure checkout…');
-
-  try {
-    const { data: { session } } = await supabaseClient.auth.getSession();
-    const resp = await fetch(supabaseUrl + '/functions/v1/create-checkout-session', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + session.access_token
-      },
-      body: JSON.stringify({ priceId: SETUP_CALL_PRICE_ID, quantity: hours, mode: 'payment' })
-    });
-    const data = await resp.json();
-    if (data.url) {
-      window.location.href = data.url;
-    } else {
-      showToast('⚠️', data.error || 'Could not start checkout');
-    }
-  } catch (e) {
-    showToast('⚠️', 'Checkout error: ' + e.message);
   }
 }
 
@@ -5175,7 +5127,7 @@ function showToast(icon, msg) { const t = document.getElementById('toast'); docu
 // >>> RELEASE CHECKLIST: change APP_VERSION below every time a new version is published
 // >>> (any change to this file that people should pick up). Forgetting is harmless (no
 // >>> banner appears for that release) but means old tabs are not told.
-const APP_VERSION = '2026-11-16.1';
+const APP_VERSION = '2026-11-18.1';
 const VERSION_CHECK_EVERY_MS = 10 * 60 * 1000;
 let lastVersionCheck = 0;
 let newVersionShown = null;
