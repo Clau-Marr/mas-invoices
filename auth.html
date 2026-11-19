@@ -163,6 +163,10 @@ const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_
 // UPDATE THESE whenever either document is republished with a new "Last updated" date.
 const TERMS_VERSION = '2026-09-19';
 const PRIVACY_VERSION = '2026-09-25';
+// The exact words next to the two sign-up checkboxes, saved with the acceptance record.
+// Keep these identical to the checkbox labels above; change them whenever the labels change.
+const TERMS_CHECKBOX_TEXT = "I am 18 or older and I'm using Novium for my business. I agree to the Terms of Service.";
+const PRIVACY_CHECKBOX_TEXT = "I acknowledge that the Privacy Policy has been provided to me.";
 
 // Show exactly one of: signin, signup, forgot, newpass. The Sign In / Create Account
 // tabs only belong with the first two.
@@ -240,7 +244,10 @@ async function handleSignUp() {
   // account id and a server-side timestamp, into the consent_log table.
   const { data, error } = await supabaseClient.auth.signUp({
     email, password,
-    options: { data: { consent_terms_version: TERMS_VERSION, consent_privacy_version: PRIVACY_VERSION } }
+    options: { data: {
+      consent_terms_version: TERMS_VERSION, consent_privacy_version: PRIVACY_VERSION,
+      consent_terms_text: TERMS_CHECKBOX_TEXT, consent_privacy_text: PRIVACY_CHECKBOX_TEXT
+    } }
   });
 
   btn.disabled = false; btn.textContent = 'Create Account';
