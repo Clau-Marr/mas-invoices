@@ -278,7 +278,7 @@ textarea{resize:vertical;min-height:70px;}
       <div id="gcal-box" class="gcal-connect">
         <div class="gcal-icon">📅</div>
         <h3>Sign in with Google</h3>
-        <p>Connect the Google account where your calendar lives. Novium reads your calendar events (read-only) to build invoices, and saves backup copies of your data to a folder it creates in your Google Drive. If you choose to email an invoice, you'll be asked separately to allow Gmail sending — Novium can only send what you write, never read your inbox.</p>
+        <p>Connect the Google account where your calendar lives. Novium reads your calendar events (read-only) to build invoices. If you choose to email an invoice, you'll be asked separately to allow Gmail sending — Novium can only send what you write, never read your inbox.</p>
         <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
           <button class="btn btn-primary" id="btn-google" onclick="startGoogleAuth()">
             <svg width="16" height="16" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
@@ -723,6 +723,7 @@ textarea{resize:vertical;min-height:70px;}
     </div>
     <div class="fg full"><label>Note (optional)</label>
       <input type="text" id="pay-notes" placeholder="Optional note">
+      <div style="font-size:11px;color:var(--ink3);margin-top:4px;line-height:1.5;">For your own reference (check number, date received). Please don't enter diagnoses, treatment details or other clinical information.</div>
     </div>
   </div>
   <div class="modal-actions">
@@ -743,13 +744,13 @@ textarea{resize:vertical;min-height:70px;}
 <div class="modal-bg" id="settings-modal" style="display:none" onclick="if(event.target===this)closeModal('settings-modal')">
 <div class="modal" style="max-width:480px;">
   <div class="modal-title">Business settings</div>
-  <p style="font-size:13px;color:var(--ink3);margin-bottom:18px;">This shows in the header of every invoice you generate.</p>
+  <p style="font-size:13px;color:var(--ink3);margin-bottom:18px;">This shows in the header of every invoice you generate. Your business name and mailing address (marked *) are required before you can create an invoice.</p>
   <div class="form-grid" style="margin-bottom:6px;">
-    <div class="fg"><label>Business name</label><input type="text" id="set-business-name" placeholder="Your business or agency name"></div>
+    <div class="fg"><label>Business name *</label><input type="text" id="set-business-name" placeholder="Your business or agency name"></div>
     <div class="fg"><label>Tagline (optional)</label><input type="text" id="set-tagline" placeholder="e.g. Medical Interpretation Services"></div>
     <div class="fg"><label>Your name</label><input type="text" id="set-name" placeholder="Full name"></div>
-    <div class="fg"><label>Mailing address line 1</label><input type="text" id="set-addr1" placeholder="123 Main St"></div>
-    <div class="fg"><label>City, State, ZIP</label><input type="text" id="set-addr2" placeholder="City, State ZIP"></div>
+    <div class="fg"><label>Mailing address line 1 *</label><input type="text" id="set-addr1" placeholder="123 Main St"></div>
+    <div class="fg"><label>City, State, ZIP *</label><input type="text" id="set-addr2" placeholder="City, State ZIP"></div>
   </div>
 
   <div class="modal-actions" style="margin-top:18px;">
@@ -794,7 +795,7 @@ textarea{resize:vertical;min-height:70px;}
   <div class="divider"></div>
   <div style="margin-bottom:14px;">
     <div style="font-weight:600;font-size:14px;margin-bottom:4px;">Backup &amp; restore</div>
-    <div id="drive-sync-status" style="font-size:12px;margin-bottom:12px;padding:10px 14px;background:var(--canvas);border-radius:var(--r-sm);"></div>
+    <div style="font-size:12px;margin-bottom:12px;padding:10px 14px;background:var(--canvas);border-radius:var(--r-sm);color:var(--ink2);line-height:1.6;">☁️ <strong>Your data is saved automatically</strong> in your secure Novium account. Novium no longer makes automatic backup copies in Google Drive; any backups it saved there earlier stay in your own Drive (the "Novium Backups" folder) until you delete them.</div>
     <div style="font-size:12px;color:var(--ink3);margin-bottom:10px;line-height:1.6;">Manual backup — download a copy to keep safe just in case.</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;">
       <button class="btn btn-teal btn-sm" onclick="downloadBackup()">⬇ Download backup</button>
@@ -860,17 +861,17 @@ textarea{resize:vertical;min-height:70px;}
 const CLIENT_ID = '566546508985-12fom6evof5isvjmea1nqlfm3pj82aun.apps.googleusercontent.com';
 // Each scope is the narrowest one that covers what the app actually calls:
 //   calendar.events.readonly — events.list on the primary calendar (no calendar list/settings)
-//   drive.file               — only files/folders this app itself creates (backups)
 //   userinfo.email/profile   — the name + email shown after connecting (fetchUserInfo)
+// Google Drive is deliberately NOT requested any more: Google's Drive API policy lists
+// "backup of app content to Drive" as a disallowed use, so the automatic Drive backups
+// were removed (SCOPE_DRIVE is gone; manual download backups remain).
 // Gmail is deliberately NOT in the initial set: gmail.send is requested in
 // context, the first time the user chooses to email an invoice (incremental
 // authorization). It can send messages only — it cannot read the mailbox.
 const SCOPE_CALENDAR = 'https://www.googleapis.com/auth/calendar.events.readonly';
-const SCOPE_DRIVE = 'https://www.googleapis.com/auth/drive.file';
 const SCOPE_GMAIL_SEND = 'https://www.googleapis.com/auth/gmail.send';
 const SCOPES = [
   SCOPE_CALENDAR,
-  SCOPE_DRIVE,
   'https://www.googleapis.com/auth/userinfo.email',
   'https://www.googleapis.com/auth/userinfo.profile'
 ].join(' ');
@@ -994,7 +995,12 @@ async function loadBillingStatus() {
         pastDueSince: data.past_due_since || null,
         tier: data.subscription_tier || null,
         periodEnd: data.current_period_end || null,
-        trialEndsAt: data.trial_ends_at || null
+        trialEndsAt: data.trial_ends_at || null,
+        // a plan change that has already been announced (set by the plan-sync function)
+        pendingTier: data.pending_tier || null,
+        pendingAt: data.pending_effective_at || null,
+        pendingAmount: data.pending_basis_amount == null ? null : Number(data.pending_basis_amount),
+        pendingMonth: data.pending_basis_month || null
       };
     }
   } catch (e) { /* stay fully usable */ }
@@ -1068,30 +1074,50 @@ async function deleteMyAccount() {
   window.location.href = 'auth.html?deleted=1';
 }
 
-// ── PLAN FIT (gentle nudge) ──────────────────────────────
+// ── PLAN FIT & AUTOMATIC PLAN CHANGES ────────────────────
 // The plans are priced by how much is billed through Novium each month. Nothing is
-// locked or blocked over this — when the invoices created THIS calendar month add up
-// to more than the plan's range, a note suggests the plan that fits. Computed here in
-// the browser from the invoices already loaded; nothing new is stored or sent.
+// locked or blocked over this. The server (the plan-sync function) looks at the previous
+// full month's invoices a few days before each renewal and, if a different plan fits,
+// emails the customer and records it on their profile (pending_*); the new price then
+// starts with that renewal. This file only SHOWS that: no one has to switch plans by hand.
+// The "billed this month" figure is computed here from the invoices already loaded.
 const PLAN_LIMITS = { starter: 2000, growing: 6000, established: Infinity };
-const PLAN_ORDER = ['starter', 'growing', 'established'];
 function monthKey(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
 function billedThisMonth() {
   const key = monthKey(new Date());
   return history.reduce((s, h) => ((h.date || '').startsWith(key) ? s + (Number(h.total) || 0) : s), 0);
 }
-// → null (not applicable) or { billed, limit, over, suggested }
+// → null (not applicable) or { billed, limit, over }
 function planFit() {
   if (!hasSubscription() || isDemoMode) return null;
   const limit = PLAN_LIMITS[billingInfo.tier];
   if (limit === undefined) return null; // unknown plan name
   const billed = billedThisMonth();
-  const over = billed > limit;
-  const suggested = over ? PLAN_ORDER.find(p => PLAN_LIMITS[p] >= billed) : null;
-  return { billed, limit, over, suggested };
+  return { billed, limit, over: billed > limit };
 }
 const money0 = (n) => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-function nudgeDismissKey() { return 'novium_plan_nudge_' + monthKey(new Date()) + '_' + (billingInfo?.tier || ''); }
+// → null, or the announced plan change that is still to come:
+//   { from, to, date, text }  (from/to are PLAN_INFO entries; text is a ready-to-show sentence)
+function pendingPlanChange() {
+  if (!hasSubscription() || isDemoMode) return null;
+  const b = billingInfo;
+  const to = PLAN_INFO[b.pendingTier], from = PLAN_INFO[b.tier];
+  if (!to || !b.pendingAt || b.pendingTier === b.tier) return null;
+  const when = new Date(b.pendingAt);
+  if (isNaN(when.getTime()) || when.getTime() < Date.now() - 6 * 3600 * 1000) return null; // already past
+  const dateTxt = when.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  let basis = '';
+  const m = /^(\d{4})-(\d{2})$/.exec(b.pendingMonth || '');
+  if (m && b.pendingAmount != null && !isNaN(b.pendingAmount)) {
+    const monthName = new Date(Number(m[1]), Number(m[2]) - 1, 15).toLocaleDateString('en-US', { month: 'long' });
+    basis = `, based on the ${money0(b.pendingAmount)} you billed in ${monthName}`;
+  }
+  return { from, to, date: dateTxt,
+    text: `Your plan will change from ${from ? from[0] : 'your current plan'} to ${to[0]} (${to[1]}) on ${dateTxt}${basis}. No action is needed — the new price simply starts with that renewal.` };
+}
+function nudgeDismissKey() {
+  return 'novium_plan_nudge_' + (billingInfo?.pendingTier || '') + '_' + String(billingInfo?.pendingAt || '').slice(0, 10);
+}
 function dismissPlanNudge() {
   try { localStorage.setItem(nudgeDismissKey(), '1'); } catch (e) { /* fine */ }
   renderPlanNudge();
@@ -1100,17 +1126,14 @@ function renderPlanNudge() {
   const el = document.getElementById('plan-nudge');
   if (!el) return;
   const hide = () => { el.style.display = 'none'; el.innerHTML = ''; };
-  const fit = planFit();
-  // The payment-failed banner takes priority; and only show this when over the range
-  if (!fit || !fit.over || billingState().mode !== 'ok') { hide(); return; }
+  const change = pendingPlanChange();
+  // The payment-failed banner takes priority; this only shows once a change has been announced
+  if (!change || billingState().mode !== 'ok') { hide(); return; }
   try { if (localStorage.getItem(nudgeDismissKey())) { hide(); return; } } catch (e) { /* show it */ }
-  const cur = PLAN_INFO[billingInfo.tier];
-  const sug = PLAN_INFO[fit.suggested];
   el.style.display = 'block';
   el.innerHTML = `<div style="background:var(--gold2);color:#3a2a00;padding:10px 24px;display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;font-size:13px;line-height:1.45;box-shadow:0 2px 8px rgba(0,0,0,.12);">
-    <span>📈 <strong>You've billed ${esc(money0(fit.billed))} this month</strong>, above your ${esc(cur ? cur[0] : 'current')} plan's ${esc(money0(fit.limit))} range. Please switch to the <strong>${esc(sug ? sug[0] : 'next')}</strong> plan${sug ? ' (' + esc(sug[1]) + ')' : ''}.</span>
-    <button class="btn btn-sm" style="background:#16130f;color:#fff;" onclick="openBillingPortal()">Change plan</button>
-    <button class="btn btn-ghost btn-sm" onclick="dismissPlanNudge()" title="Hide this for the rest of the month">✕</button>
+    <span>📈 ${esc(change.text)}</span>
+    <button class="btn btn-ghost btn-sm" onclick="dismissPlanNudge()" title="Hide this message">✕</button>
   </div>`;
 }
 
@@ -1145,11 +1168,12 @@ function renderSubscriptionSection() {
       <div style="font-size:12px;color:${st.mode === 'ok' ? 'var(--ink3)' : '#b3261e'};margin-top:3px;">${esc(statusTxt)}</div>
     </div>
     ${(() => {
+      const change = pendingPlanChange();
+      const changeHtml = change ? `<div style="font-size:12px;margin:-2px 0 10px;padding:9px 12px;background:var(--gold-light);border-radius:var(--r-sm);color:#3a2a00;line-height:1.5;">📈 ${esc(change.text)}</div>` : '';
       const fit = planFit();
-      if (!fit || fit.limit === Infinity) return '';
-      const sug = fit.suggested && PLAN_INFO[fit.suggested];
-      return `<div style="font-size:12px;margin:-2px 0 10px;color:${fit.over ? '#b3261e' : 'var(--ink3)'};line-height:1.5;">${fit.over
-        ? '📈 Billed this month: <strong>' + esc(money0(fit.billed)) + '</strong> — above your plan\'s ' + esc(money0(fit.limit)) + ' range. Please switch to the <strong>' + esc(sug ? sug[0] : 'next') + '</strong> plan.'
+      if (!fit || fit.limit === Infinity) return changeHtml;
+      return changeHtml + `<div style="font-size:12px;margin:-2px 0 10px;color:var(--ink3);line-height:1.5;">${fit.over
+        ? 'Billed this month: <strong>' + esc(money0(fit.billed)) + '</strong> — above your plan\'s ' + esc(money0(fit.limit)) + ' range. Your plan is set automatically from your previous month\'s billing, so there is nothing to switch by hand.'
         : 'Billed this month: ' + esc(money0(fit.billed)) + ' of ' + esc(money0(fit.limit)) + ' covered by your plan.'}</div>`;
     })()}
     <button class="btn btn-outline btn-sm" style="width:100%;" onclick="openBillingPortal()">Manage subscription</button>
@@ -1229,6 +1253,27 @@ function requireActiveAccount() {
   }
   if (mode !== 'suspended') return true;
   showToast('🔒', 'Account is read-only — update your payment method to create new invoices');
+  return false;
+}
+
+// An invoice must say who it is from, so the business name and mailing address have to be
+// filled in before the first invoice can be created. Returns the labels that are still empty.
+function missingBusinessInfo() {
+  const b = businessInfo || {};
+  const missing = [];
+  if (!(b.businessName || '').trim()) missing.push('business name');
+  if (!(b.addr1 || '').trim()) missing.push('mailing address');
+  if (!(b.addr2 || '').trim()) missing.push('city, state and ZIP');
+  return missing;
+}
+
+// Returns true if the business info is complete; otherwise opens Business settings and says what is missing.
+function requireBusinessInfo() {
+  if (isDemoMode) return true; // demo data is never a real invoice
+  const missing = missingBusinessInfo();
+  if (!missing.length) return true;
+  showToast('📝', 'Add your ' + missing.join(', ') + ' in Business settings first — it appears on every invoice');
+  openSettingsModal();
   return false;
 }
 
@@ -1325,7 +1370,6 @@ let editingClientId = null;
 let accessToken = null;
 let tokenClient = null;
 let currentStatusAssignId = null;
-let driveBackupFileIds = []; // Rotating set of Drive backup files: [{id, createdAt}, ...], oldest first, capped at 3
 // businessName/tagline are what's PRINTED on invoices — each user's own business,
 // not the app's own branding. name/addr1/addr2 are the contact details shown below
 // it. Blank by default so a fresh install doesn't inherit anyone else's business —
@@ -1423,9 +1467,6 @@ function saveData() {
   cloudSavePending = true;
   clearTimeout(cloudSaveTimeout);
   cloudSaveTimeout = setTimeout(saveToCloud, 600);
-
-  // Auto-save to Google Drive in background if connected
-  if (accessToken) saveToDrive();
 }
 
 // ── ROW ↔ APP-OBJECT MAPPING ─────────────────────────────
@@ -1591,190 +1632,6 @@ async function migrateToNormalizedTables() {
   }
 }
 
-const MAX_DRIVE_BACKUPS = 3;
-
-// ── Keeping only the newest backups in Drive ──────────────
-// The list of backup files used to live only in THIS browser's local storage, so every
-// other browser / profile / private window that connected Google never cleaned up older
-// files — one Drive folder ended up with 20 backups instead of 3. Now, after each upload,
-// the app looks at what is actually in the backup folder:
-//   • It only ever sees files this app created (Google's "drive.file" permission hides
-//     everything else), and only those whose names start with "Novium-backup-".
-//   • Each backup is tagged with the Novium account that made it; an account only removes
-//     its OWN. Older untagged backups (made before tagging) fill any spare slots, newest
-//     first, and the rest are removed. Other accounts' tagged backups are never touched.
-//   • If listing the folder fails for any reason, nothing is deleted.
-//   • At most MAX_DRIVE_DELETES_PER_RUN files are removed per save, as a safety brake.
-const DRIVE_BACKUP_PREFIX = 'Novium-backup-';
-const MAX_DRIVE_DELETES_PER_RUN = 25;
-async function pruneDriveBackups(folderId, newFileId) {
-  try {
-    if (!currentUser || !folderId) return;
-    const auth = { Authorization: 'Bearer ' + accessToken };
-    let files = [], pageToken = '';
-    for (let page = 0; page < 10; page++) {
-      const q = `'${folderId}' in parents and trashed=false`;
-      const url = 'https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(q)
-        + '&fields=' + encodeURIComponent('nextPageToken,files(id,name,createdTime,appProperties)')
-        + '&pageSize=200' + (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : '');
-      const r = await fetch(url, { headers: auth });
-      if (!r.ok) throw new Error('could not list backups (' + r.status + ')');
-      const d = await r.json();
-      if (!Array.isArray(d.files)) throw new Error('unexpected list response');
-      files = files.concat(d.files);
-      pageToken = d.nextPageToken || '';
-      if (!pageToken) break;
-    }
-    files = files.filter(f => f && f.id && typeof f.name === 'string' && f.name.startsWith(DRIVE_BACKUP_PREFIX));
-    const tagOf = f => (f.appProperties && f.appProperties.noviumUser) || '';
-    const newestFirst = (a, b) => Date.parse(b.createdTime) - Date.parse(a.createdTime);
-    const mine = files.filter(f => tagOf(f) === currentUser.id).sort(newestFirst);
-    const legacy = files.filter(f => !tagOf(f)).sort(newestFirst); // made before tagging existed
-    // The listing can lag a moment behind an upload; if the file just uploaded isn't in it yet,
-    // count it anyway so we never keep (or delete) the wrong number.
-    const notListedYet = files.some(f => f.id === newFileId) ? 0 : 1;
-    const keepMineCount = Math.max(0, MAX_DRIVE_BACKUPS - notListedYet);
-    const keepMine = mine.slice(0, keepMineCount);
-    const spare = Math.max(0, MAX_DRIVE_BACKUPS - notListedYet - keepMine.length);
-    const keepLegacy = legacy.slice(0, spare);
-    const doomed = [...mine.slice(keepMineCount), ...legacy.slice(spare)]
-      .filter(f => f.id !== newFileId)
-      .slice(0, MAX_DRIVE_DELETES_PER_RUN);
-    for (const f of doomed) {
-      try {
-        const r = await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(f.id), { method: 'DELETE', headers: auth });
-        if (!r.ok && r.status !== 404) console.log('Drive cleanup: could not remove one old backup (' + r.status + ')');
-      } catch (e) { console.log('Drive cleanup error:', e); }
-    }
-    // Let the Settings screen show what is really in Drive now (oldest first).
-    const list = [...keepMine, ...keepLegacy]
-      .sort((a, b) => Date.parse(a.createdTime) - Date.parse(b.createdTime))
-      .map(f => ({ id: f.id, createdAt: f.createdTime }));
-    if (notListedYet) list.push({ id: newFileId, createdAt: new Date().toISOString() });
-    driveBackupFileIds = list;
-    localStorage.setItem('mas_drive_backup_ids', JSON.stringify(driveBackupFileIds));
-  } catch (e) {
-    console.log('Drive backup cleanup skipped (nothing was deleted):', e && e.message);
-  }
-}
-
-let driveBackupTimeout = null;
-function saveToDrive() {
-  // The user can untick the Drive permission on Google's consent screen —
-  // skip quietly rather than firing requests that are guaranteed to 403.
-  if (!hasGoogleScope(SCOPE_DRIVE)) return;
-  // Debounce — wait 3 seconds after last change before writing to Drive
-  clearTimeout(driveBackupTimeout);
-  driveBackupTimeout = setTimeout(() => {
-    const nowIso = new Date().toISOString();
-    const backup = {
-      backupType: 'mas-invoices-backup',
-      backupVersion: 1,
-      createdAt: nowIso,
-      clients, history, invCounter, trackedAssignments, businessInfo, manualSentOverrides
-    };
-    const content = JSON.stringify(backup, null, 2);
-    // Each backup is its own timestamped file rather than one file overwritten
-    // forever — that way there's always a recent point to roll back to if
-    // something ever goes wrong (a bug, a bad restore, etc.), not just
-    // whatever the single most recent save happened to contain.
-    const filename = 'Novium-backup-' + nowIso.replace(/[:.]/g, '-') + '.json';
-
-    let backupFolderId = null;
-    findOrCreateDriveFolder().then(folderId => {
-      backupFolderId = folderId;
-      const metadata = { name: filename, parents: folderId ? [folderId] : [], mimeType: 'application/json' };
-      // Tag the backup with the Novium account that made it — backups from different
-      // Novium accounts can land in the same Drive folder, and each account must only
-      // ever clean up its own (see pruneDriveBackups).
-      if (currentUser) metadata.appProperties = { noviumUser: currentUser.id };
-      const form = new FormData();
-      form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
-      form.append('file', new Blob([content], { type: 'application/json' }));
-      return fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
-        method: 'POST',
-        headers: { Authorization: 'Bearer ' + accessToken },
-        body: form
-      });
-    }).then(r => r.json()).then(data => {
-      if (data.id) {
-        driveBackupFileIds.push({ id: data.id, createdAt: nowIso });
-        if (backupFolderId && currentUser) {
-          // Normal path: clean up by looking at what is actually in the Drive folder.
-          pruneDriveBackups(backupFolderId, data.id);
-        } else {
-          // Fallback (folder unknown): trim this browser's own remembered list, as before.
-          while (driveBackupFileIds.length > MAX_DRIVE_BACKUPS) {
-            const oldest = driveBackupFileIds.shift();
-            fetch('https://www.googleapis.com/drive/v3/files/' + oldest.id, {
-              method: 'DELETE',
-              headers: { Authorization: 'Bearer ' + accessToken }
-            }).catch(e => console.log('Drive prune error:', e));
-          }
-        }
-        localStorage.setItem('mas_drive_backup_ids', JSON.stringify(driveBackupFileIds));
-        showDriveSaveIndicator();
-      }
-    }).catch(e => console.log('Drive create error:', e));
-  }, 3000);
-}
-
-// Folder name used for BOTH the search query and folder creation below.
-// Previously these were out of sync (searched for the old "MÁS Backups" name
-// but created new folders named "Novium Backups"), so the search never found
-// a match and a brand-new folder got created on every single save. Keeping
-// one constant here guarantees search and create always agree, so this
-// reliably finds and reuses the same folder going forward. If a legacy
-// "MÁS Backups" folder still exists in someone's Drive from before this fix,
-// it's simply left alone — new backups just go into "Novium Backups" instead.
-const DRIVE_BACKUP_FOLDER_NAME = 'Novium Backups';
-
-// Caches the in-flight (or already-resolved) folder lookup so that if two
-// saves happen to fire close together, the SECOND one reuses the SAME pending
-// request instead of independently searching-then-creating its own folder.
-// That overlap — both calls searching before either had finished creating —
-// was exactly how two "Novium Backups" folders ended up getting created
-// minutes apart even after the name mismatch was fixed. Caching the promise
-// itself (not just the eventual id) closes that window, since every caller
-// during the lookup shares one outcome. Cleared on disconnect so a fresh
-// lookup happens after reconnecting.
-let driveFolderLookup = null;
-
-function findOrCreateDriveFolder() {
-  if (driveFolderLookup) return driveFolderLookup;
-  const q = `name='${DRIVE_BACKUP_FOLDER_NAME}' and mimeType='application/vnd.google-apps.folder' and trashed=false`;
-  driveFolderLookup = fetch('https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(q) + '&fields=files(id,createdTime)&orderBy=createdTime', {
-    headers: { Authorization: 'Bearer ' + accessToken }
-  }).then(r => r.json()).then(data => {
-    // If more than one matching folder somehow exists (e.g. leftover duplicates
-    // from before this fix), always reuse the OLDEST one going forward, so
-    // everything consolidates into a single folder rather than picking a
-    // different one at random each time.
-    if (data.files && data.files.length > 0) return data.files[0].id;
-    return fetch('https://www.googleapis.com/drive/v3/files', {
-      method: 'POST',
-      headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: DRIVE_BACKUP_FOLDER_NAME, mimeType: 'application/vnd.google-apps.folder' })
-    }).then(r => r.json()).then(f => f.id);
-  }).catch(() => {
-    driveFolderLookup = null; // allow retry on next save if this attempt failed
-    return null;
-  });
-  return driveFolderLookup;
-}
-
-function showDriveSaveIndicator() {
-  const existing = document.getElementById('drive-save-toast');
-  if (existing) existing.remove();
-  const el = document.createElement('div');
-  el.id = 'drive-save-toast';
-  el.style.cssText = 'position:fixed;bottom:20px;left:20px;background:var(--green);color:white;padding:8px 14px;border-radius:var(--r);font-size:12px;font-weight:500;display:flex;align-items:center;gap:6px;box-shadow:var(--sh);z-index:200;opacity:0;transition:opacity .3s;';
-  el.innerHTML = '☁️ Saved to Drive';
-  document.body.appendChild(el);
-  setTimeout(() => el.style.opacity = '1', 50);
-  setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 2500);
-}
-
 // Loads this account's data. On every normal login, this pulls from the
 // cloud (Supabase) so the same data shows up no matter which device you're
 // on. The one exception is the very first time a brand-new account ever
@@ -1840,18 +1697,11 @@ async function loadData() {
     }
   }
 
-  // Drive backup file bookkeeping stays local to this browser — each device's
-  // own Google Drive connection is independent, so it isn't part of the
-  // synced cloud bundle.
+  // Automatic Drive backups were removed; tidy away the leftover bookkeeping they kept here.
   try {
-    const legacyD = localStorage.getItem('mas_drive_file_id');
-    const dIds = localStorage.getItem('mas_drive_backup_ids');
-    if (dIds) {
-      driveBackupFileIds = JSON.parse(dIds);
-    } else if (legacyD) {
-      driveBackupFileIds = [{ id: legacyD, createdAt: new Date().toISOString() }];
-    }
-  } catch (e) { console.log('Drive backup id load error:', e); }
+    localStorage.removeItem('mas_drive_file_id');
+    localStorage.removeItem('mas_drive_backup_ids');
+  } catch (e) { /* storage blocked: nothing to clear */ }
 }
 
 // Applies a loaded data bundle (from the cloud, or migrated from local
@@ -1887,8 +1737,8 @@ function applyLoadedData(d) {
 
   // Removed feature: the optional home address (it was only used to open Google
   // Maps directions; miles are now typed in by hand). Drop any saved value so it
-  // stops being stored — the load handler saves once so the cloud copy, the
-  // browser copy and future Drive backups no longer contain it.
+  // stops being stored — the load handler saves once so the cloud copy and the
+  // browser copy no longer contain it.
   if (businessInfo && businessInfo.homeAddress !== undefined) {
     delete businessInfo.homeAddress;
     droppedHomeAddress = true;
@@ -2011,8 +1861,6 @@ function initGoogleClient() {
       // now, rather than letting a later API call fail with a bare 403.
       if (!grantedScopes.has(SCOPE_CALENDAR)) {
         showToast('⚠️', 'Calendar access wasn’t allowed — reconnect and tick the Calendar permission to import events');
-      } else if (!grantedScopes.has(SCOPE_DRIVE)) {
-        showToast('⚠️', 'Drive access wasn’t allowed — automatic Drive backups are off');
       }
       fetchUserInfo();
       if (after) after();
@@ -2031,11 +1879,9 @@ function fetchUserInfo() {
       document.getElementById('range-start').value = today.slice(0, 7) + '-01';
       document.getElementById('range-end').value = today;
       // Remember that this browser has connected before, so future page loads
-      // can attempt a silent (no-popup) reconnect to resume Drive auto-save.
+      // can attempt a silent (no-popup) reconnect to Google Calendar.
       localStorage.setItem('mas_google_connected', 'true');
       showToast('✅', 'Connected: ' + info.email);
-      // Now that we're connected, flush any pending local changes to Drive.
-      if (!isDemoMode) saveToDrive();
     });
 }
 
@@ -2047,15 +1893,14 @@ function disconnectGoogle() {
   }
   accessToken = null;
   grantedScopes = new Set();
-  driveFolderLookup = null;
   localStorage.removeItem('mas_google_connected');
   document.getElementById('gcal-box').style.display = 'block';
   document.getElementById('gcal-connected-state').style.display = 'none';
   document.getElementById('events-card').style.display = 'none';
 }
 
-// Attempt a silent, no-popup reconnect on page load so Drive auto-save can
-// resume without the user having to click "Connect Google Calendar" again.
+// Attempt a silent, no-popup reconnect on page load so the Google Calendar
+// connection resumes without the user having to click "Connect Google Calendar" again.
 // Only runs if this browser has successfully connected before — otherwise
 // we'd be loading Google's script and pinging their auth endpoint for
 // nothing on every single page load for users who never use Google features.
@@ -3484,6 +3329,7 @@ function mixedAgencyMessage(sel) {
 
 function goToStep3() {
   if (!requireActiveAccount()) return;
+  if (!requireBusinessInfo()) return;
   const sel = getSelected();
   if (!sel.length) { showToast('⚠️', 'Select at least one assignment'); return; }
   const mixed = mixedAgencyMessage(sel);
@@ -3989,23 +3835,6 @@ function openSettingsModal() {
   const lastBackup = localStorage.getItem('mas_last_backup');
   const el = document.getElementById('backup-last-saved');
   el.textContent = lastBackup ? 'Last manual backup: ' + new Date(lastBackup).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : 'No manual backup downloaded yet.';
-  // Drive sync status
-  const driveEl = document.getElementById('drive-sync-status');
-  if (driveEl) {
-    if (!accessToken) {
-      driveEl.innerHTML = '☁️ <strong>Drive auto-save:</strong> Connect Google Calendar to enable automatic Drive backup.';
-      driveEl.style.color = 'var(--ink3)';
-    } else if (driveBackupFileIds.length) {
-      const recent = driveBackupFileIds.slice().reverse()
-        .map(b => new Date(b.createdAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }))
-        .map(t => `<div style="font-size:11px;color:var(--ink3);margin-top:2px;">• ${t}</div>`).join('');
-      driveEl.innerHTML = `✅ <strong>Drive auto-save is ON</strong> — keeping your last ${driveBackupFileIds.length} backup${driveBackupFileIds.length === 1 ? '' : 's'} in Drive.${recent}`;
-      driveEl.style.color = 'var(--green)';
-    } else {
-      driveEl.innerHTML = '🔄 <strong>Drive auto-save:</strong> Will create a backup file in your Drive on next save.';
-      driveEl.style.color = 'var(--ink2)';
-    }
-  }
   renderSubscriptionSection();
   document.getElementById('settings-modal').style.display = 'flex';
 }
@@ -4020,7 +3849,10 @@ function saveSettings() {
   };
   saveData();
   closeModal('settings-modal');
-  showToast('✅', 'Business info saved');
+  const missing = missingBusinessInfo();
+  showToast(missing.length ? '📝' : '✅', missing.length
+    ? 'Business info saved — still needed before your first invoice: ' + missing.join(', ')
+    : 'Business info saved');
   renderInvoice();
 }
 
@@ -5175,7 +5007,7 @@ function showToast(icon, msg) { const t = document.getElementById('toast'); docu
 // >>> RELEASE CHECKLIST: change APP_VERSION below every time a new version is published
 // >>> (any change to this file that people should pick up). Forgetting is harmless (no
 // >>> banner appears for that release) but means old tabs are not told.
-const APP_VERSION = '2026-11-16.1';
+const APP_VERSION = '2026-11-24.1';
 const VERSION_CHECK_EVERY_MS = 10 * 60 * 1000;
 let lastVersionCheck = 0;
 let newVersionShown = null;
@@ -5223,7 +5055,7 @@ async function reloadForNewVersion() {
       if (cloudSavePending) { clearTimeout(cloudSaveTimeout); await saveToCloud(); }
       for (let i = 0; i < 50 && cloudSaveRunning; i++) await new Promise(r => setTimeout(r, 100)); // wait up to 5s for a save in flight
     }
-  } catch (e) { /* reload anyway: the local copy and Drive backup are still there */ }
+  } catch (e) { /* reload anyway: the local copy is still there */ }
   // A new address makes the browser fetch the page again instead of reusing a cached copy
   const u = new URL(location.href);
   u.searchParams.set('_v', newVersionShown || String(Date.now()));
@@ -5418,8 +5250,8 @@ async function signOut() {
 // that's what was causing the popup-blocker icon on every hard refresh. Instead,
 // wait for literally any first interaction with the page (click, tap, keypress)
 // and fire the silent reconnect attempt right then, so it rides along on a
-// genuine user gesture and the browser doesn't flag it. This still means Drive
-// sync resumes automatically within moments of opening the app — it just waits
+// genuine user gesture and the browser doesn't flag it. This still means the Google
+// connection resumes automatically within moments of opening the app — it just waits
 // for you to touch the page first, rather than firing blind on load.
 function armSilentReconnectOnFirstInteraction() {
   let fired = false;
