@@ -842,6 +842,27 @@ textarea{resize:vertical;min-height:70px;}
 </div>
 </div>
 
+<!-- Accept the current Terms (existing accounts, or after the Terms / Privacy Policy change) -->
+<div class="modal-bg" id="terms-modal" style="display:none" onclick="if(event.target===this && !termsBusy)closeModal('terms-modal')">
+<div class="modal" style="max-width:520px;">
+  <div class="modal-title">Please review our Terms</div>
+  <div style="font-size:12px;color:var(--ink3);line-height:1.5;margin-bottom:12px;">Please confirm the following once. It's saved with your account and is needed before you can subscribe. You can still view, export and download your records, and manage or cancel a subscription or delete your account, either way.</div>
+  <label style="display:flex;gap:10px;align-items:flex-start;font-size:13px;font-weight:400;line-height:1.6;text-transform:none;letter-spacing:0;color:var(--ink);cursor:pointer;margin:0 0 10px;">
+    <input type="checkbox" id="terms-agree" onchange="onTermsChange()" style="width:auto;margin-top:4px;flex-shrink:0;">
+    <span id="terms-agree-text">I am 18 or older and I'm using Novium for my business. I agree to the <a href="https://getnovium.com/terms.html" target="_blank" rel="noopener">Terms of Service</a>.</span>
+  </label>
+  <label style="display:flex;gap:10px;align-items:flex-start;font-size:13px;font-weight:400;line-height:1.6;text-transform:none;letter-spacing:0;color:var(--ink);cursor:pointer;margin:0 0 14px;">
+    <input type="checkbox" id="terms-ack-privacy" onchange="onTermsChange()" style="width:auto;margin-top:4px;flex-shrink:0;">
+    <span id="terms-ack-privacy-text">I acknowledge that the <a href="https://getnovium.com/privacy.html" target="_blank" rel="noopener">Privacy Policy</a> has been provided to me.</span>
+  </label>
+  <div id="terms-error" style="display:none;color:var(--red);font-size:12px;margin-bottom:10px;line-height:1.5;"></div>
+  <div style="display:flex;justify-content:flex-end;gap:8px;">
+    <button class="btn btn-ghost" onclick="closeModal('terms-modal')">Not now</button>
+    <button class="btn btn-primary" id="terms-go" onclick="acceptTerms()" disabled style="opacity:.5;">Accept</button>
+  </div>
+</div>
+</div>
+
 <div class="toast" id="toast"><span id="t-icon">✓</span><span id="t-msg">Saved</span></div>
 
 <script>
@@ -906,10 +927,82 @@ async function subscribeCheckoutCall(payload) {
   return resp.json();
 }
 
+// ── TERMS RE-ACCEPTANCE ───────────────────────────────────
+// Accounts created before the two sign-up checkboxes existed (and everyone, whenever the Terms or Privacy
+// Policy get a new version) accept the current versions once. It is recorded on the server like a sign-up
+// (consent_log, through the record_consent function) and is required before subscribing. It never blocks
+// viewing, exporting, cancelling a subscription or deleting the account.
+// Keep these four values identical to the ones in auth.html (the sign-up page).
+const TERMS_VERSION = '2026-09-19';
+const PRIVACY_VERSION = '2026-09-25';
+const TERMS_CHECKBOX_TEXT = "I am 18 or older and I'm using Novium for my business. I agree to the Terms of Service.";
+const PRIVACY_CHECKBOX_TEXT = "I acknowledge that the Privacy Policy has been provided to me.";
+let termsAccepted = null;     // true / false once checked; null = not known yet (or the check failed)
+let termsAfterAccept = null;  // what to continue with once accepted (e.g. the checkout)
+let termsBusy = false;
+
+async function checkTermsAcceptance() {
+  if (isDemoMode || !currentUser) return termsAccepted;
+  try {
+    const { data, error } = await supabaseClient.rpc('has_current_consent', { p_terms_version: TERMS_VERSION, p_privacy_version: PRIVACY_VERSION });
+    termsAccepted = error ? null : !!data;
+  } catch (e) { termsAccepted = null; }
+  return termsAccepted;
+}
+
+function openTermsModal(afterAccept) {
+  termsAfterAccept = afterAccept || null;
+  document.getElementById('terms-agree').checked = false;
+  document.getElementById('terms-ack-privacy').checked = false;
+  document.getElementById('terms-error').style.display = 'none';
+  onTermsChange();
+  document.getElementById('terms-modal').style.display = 'flex';
+}
+
+function onTermsChange() {
+  const ok = document.getElementById('terms-agree').checked && document.getElementById('terms-ack-privacy').checked && !termsBusy;
+  const btn = document.getElementById('terms-go');
+  btn.disabled = !ok;
+  btn.style.opacity = ok ? '1' : '.5';
+}
+
+async function acceptTerms() {
+  if (termsBusy) return;
+  if (!document.getElementById('terms-agree').checked || !document.getElementById('terms-ack-privacy').checked) return;
+  termsBusy = true;
+  onTermsChange();
+  const errEl = document.getElementById('terms-error');
+  errEl.style.display = 'none';
+  try {
+    const { error } = await supabaseClient.rpc('record_consent', {
+      p_terms_version: TERMS_VERSION, p_privacy_version: PRIVACY_VERSION,
+      p_terms_text: TERMS_CHECKBOX_TEXT, p_privacy_text: PRIVACY_CHECKBOX_TEXT
+    });
+    if (error) throw new Error(error.message);
+    termsAccepted = true;
+    closeModal('terms-modal');
+    showToast('✅', 'Thank you. Your acceptance is recorded.');
+    const next = termsAfterAccept;
+    termsAfterAccept = null;
+    if (next) next();
+  } catch (e) {
+    errEl.textContent = 'Could not save your acceptance. Please try again. (' + e.message + ')';
+    errEl.style.display = 'block';
+  }
+  termsBusy = false;
+  onTermsChange();
+}
+
 async function subscribeToPlan(tier) {
   const priceId = CHECKOUT_PRICES[tier];
   if (!priceId) { showToast('⚠️', 'Unknown plan'); return; }
   if (!currentUser) { showToast('⚠️', 'Please sign in first'); return; }
+  // The current Terms must be accepted (and recorded) before any subscription
+  if (termsAccepted !== true && await checkTermsAcceptance() !== true) {
+    if (termsAccepted === false) { openTermsModal(() => subscribeToPlan(tier)); return; }
+    showToast('⚠️', 'Could not check your Terms acceptance. Please try again in a moment.');
+    return;
+  }
 
   showToast('🔄', 'One moment…');
   try {
@@ -4959,7 +5052,7 @@ function showToast(icon, msg) { const t = document.getElementById('toast'); docu
 // >>> RELEASE CHECKLIST: change APP_VERSION below every time a new version is published
 // >>> (any change to this file that people should pick up). Forgetting is harmless (no
 // >>> banner appears for that release) but means old tabs are not told.
-const APP_VERSION = '2026-11-24.1';
+const APP_VERSION = '2026-11-26.1';
 const VERSION_CHECK_EVERY_MS = 10 * 60 * 1000;
 let lastVersionCheck = 0;
 let newVersionShown = null;
@@ -5161,6 +5254,7 @@ window.addEventListener('load', async () => {
   checkSingleTab(async () => {
     await loadData();
     loadBillingStatus(); // payment-failure banner / read-only mode (never blocks loading)
+    checkTermsAcceptance().then(ok => { if (ok === false) openTermsModal(); }); // accept the current Terms once
     startVersionChecks(); // "new version available" bar for tabs left open
     startIdleWatch(); // automatic sign-out after 30 minutes of no use
     if (droppedHomeAddress) saveData(); // one-time: persist removal of the old home-address field
