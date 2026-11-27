@@ -880,6 +880,8 @@ const CLIENT_ID = '566546508985-12fom6evof5isvjmea1nqlfm3pj82aun.apps.googleuser
 // authorization). It can send messages only — it cannot read the mailbox.
 const SCOPE_CALENDAR = 'https://www.googleapis.com/auth/calendar.events.readonly';
 const SCOPE_GMAIL_SEND = 'https://www.googleapis.com/auth/gmail.send';
+// No longer requested; only used to find and revoke older Google connections that still carry it.
+const OLD_SCOPE_DRIVE_FILE = 'https://www.googleapis.com/auth/drive.file';
 const SCOPES = [
   SCOPE_CALENDAR,
   'https://www.googleapis.com/auth/userinfo.email',
@@ -1905,6 +1907,14 @@ function initGoogleClient() {
       silentAuthInProgress = false;
       accessToken = resp.access_token;
       grantedScopes = new Set((resp.scope || '').split(' ').filter(Boolean));
+      // Google connections made before November 26, 2026 still carry the old Drive permission, which
+      // Novium no longer uses. Google's policy asks us to revoke it: drop the whole grant once and let
+      // the person reconnect, which grants only the current permissions.
+      if (grantedScopes.has(OLD_SCOPE_DRIVE_FILE)) {
+        disconnectGoogle();
+        showToast('ℹ️', 'Novium no longer uses Google Drive, so we removed that old permission. Please click Connect again.');
+        return;
+      }
       // Granular consent: the user may have unticked some permissions. Say so
       // now, rather than letting a later API call fail with a bare 403.
       if (!grantedScopes.has(SCOPE_CALENDAR)) {
@@ -5055,7 +5065,7 @@ function showToast(icon, msg) { const t = document.getElementById('toast'); docu
 // >>> RELEASE CHECKLIST: change APP_VERSION below every time a new version is published
 // >>> (any change to this file that people should pick up). Forgetting is harmless (no
 // >>> banner appears for that release) but means old tabs are not told.
-const APP_VERSION = '2026-11-27.1';
+const APP_VERSION = '2026-11-28.1';
 const VERSION_CHECK_EVERY_MS = 10 * 60 * 1000;
 let lastVersionCheck = 0;
 let newVersionShown = null;
