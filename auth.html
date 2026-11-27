@@ -168,6 +168,11 @@ const PRIVACY_VERSION = '2026-09-25';
 const TERMS_CHECKBOX_TEXT = "I am 18 or older and I'm using Novium for my business. I agree to the Terms of Service.";
 const PRIVACY_CHECKBOX_TEXT = "I acknowledge that the Privacy Policy has been provided to me.";
 
+// Where to go after signing in. Keeps a "manage your subscription" link from a Novium email working.
+function appUrl() {
+  return new URLSearchParams(window.location.search).get('open') === 'subscription' ? '/index.html?open=subscription' : '/index.html';
+}
+
 // Show exactly one of: signin, signup, forgot, newpass. The Sign In / Create Account
 // tabs only belong with the first two.
 function showOnly(which) {
@@ -217,7 +222,7 @@ async function handleSignIn() {
     return;
   }
   // Successful sign-in — redirect to the main app.
-  window.location.href = '/index.html';
+  window.location.href = appUrl();
 }
 
 async function handleSignUp() {
@@ -261,7 +266,7 @@ async function handleSignUp() {
   // session right away — go straight into the app instead of telling the
   // user to check an email that was never sent.
   if (data && data.session) {
-    window.location.href = '/index.html';
+    window.location.href = appUrl();
     return;
   }
 
@@ -318,7 +323,7 @@ async function handleNewPassword() {
   showMsg('Password updated. Taking you to your account…', 'success');
   // Take the reset tokens out of the address bar, then open the app.
   try { window.history.replaceState(null, '', window.location.pathname); } catch (e) {}
-  setTimeout(() => { window.location.href = '/index.html'; }, 1200);
+  setTimeout(() => { window.location.href = appUrl(); }, 1200);
 }
 
 // Supabase also announces a reset link through this event.
@@ -349,7 +354,7 @@ supabaseClient.auth.onAuthStateChange((event) => {
     }
     return;
   }
-  if (session) { window.location.href = '/index.html'; return; }
+  if (session) { window.location.href = appUrl(); return; }
   const q = new URLSearchParams(window.location.search);
   // Sent here right after "Delete my account" finished
   if (q.get('deleted') === '1') {

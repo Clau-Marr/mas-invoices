@@ -830,9 +830,10 @@ textarea{resize:vertical;min-height:70px;}
 <div class="modal" style="max-width:520px;">
   <div class="modal-title">Confirm your subscription</div>
   <div style="font-size:12px;color:var(--ink3);line-height:1.5;margin-bottom:12px;">Please read this and tick the box. Then you'll go to Stripe's secure page to enter your card. Nothing is charged until you do.</div>
+  <div id="subscribe-disclosure" style="font-size:12px;line-height:1.55;color:var(--ink2);background:var(--canvas);border-radius:var(--r-sm);padding:10px 12px;margin-bottom:12px;white-space:pre-line;"></div>
   <label style="display:flex;gap:10px;align-items:flex-start;font-size:13px;font-weight:400;line-height:1.6;text-transform:none;letter-spacing:0;color:var(--ink);cursor:pointer;margin:0 0 14px;">
     <input type="checkbox" id="subscribe-consent-check" onchange="onSubscribeConsentChange()" style="width:auto;margin-top:4px;flex-shrink:0;">
-    <span id="subscribe-consent-text"></span>
+    <span id="subscribe-consent-text" style="white-space:pre-line;"></span>
   </label>
   <div id="subscribe-consent-error" style="display:none;color:var(--red);font-size:12px;margin-bottom:10px;line-height:1.5;"></div>
   <div style="display:flex;justify-content:flex-end;gap:8px;">
@@ -1010,6 +1011,8 @@ async function subscribeToPlan(tier) {
     if (!data.offerText) { showToast('⚠️', data.error || 'Could not start checkout'); return; }
     subscribePriceId = priceId;
     subscribeOfferVersion = data.offerVersion;
+    document.getElementById('subscribe-disclosure').textContent = data.disclosureText || '';
+    document.getElementById('subscribe-disclosure').style.display = data.disclosureText ? 'block' : 'none';
     document.getElementById('subscribe-consent-text').innerHTML =
       esc(data.offerText).replace('Terms of Service', '<a href="https://getnovium.com/terms.html" target="_blank" rel="noopener">Terms of Service</a>');
     document.getElementById('subscribe-consent-check').checked = false;
@@ -5052,7 +5055,7 @@ function showToast(icon, msg) { const t = document.getElementById('toast'); docu
 // >>> RELEASE CHECKLIST: change APP_VERSION below every time a new version is published
 // >>> (any change to this file that people should pick up). Forgetting is harmless (no
 // >>> banner appears for that release) but means old tabs are not told.
-const APP_VERSION = '2026-11-26.1';
+const APP_VERSION = '2026-11-27.1';
 const VERSION_CHECK_EVERY_MS = 10 * 60 * 1000;
 let lastVersionCheck = 0;
 let newVersionShown = null;
@@ -5243,7 +5246,8 @@ window.addEventListener('load', async () => {
   // someone else's. If there's no valid session, send them to sign in.
   const { data: { session } } = await supabaseClient.auth.getSession();
   if (!session) {
-    window.location.href = 'auth.html';
+    // Keep a "manage your subscription" link from a Novium email working through sign-in
+    window.location.href = 'auth.html' + (new URLSearchParams(location.search).get('open') === 'subscription' ? '?open=subscription' : '');
     return;
   }
   currentUser = session.user;
@@ -5266,8 +5270,22 @@ window.addEventListener('load', async () => {
     renderOutstanding();
     checkBackupReminder();
     armSilentReconnectOnFirstInteraction();
+    openFromEmailLink();
   });
 });
+
+// Novium emails link to app.getnovium.com/?open=subscription so a customer can reach
+// Settings > Manage subscription (and cancel) in one click.
+function openFromEmailLink() {
+  if (new URLSearchParams(location.search).get('open') !== 'subscription') return;
+  try { history.replaceState(null, '', location.pathname); } catch (e) { /* fine */ }
+  openSettingsModal();
+  setTimeout(() => {
+    const el = document.getElementById('sub-manage');
+    const target = el && el.style.display !== 'none' ? el : document.getElementById('sub-plans');
+    if (target) target.scrollIntoView({ block: 'center' });
+  }, 800);
+}
 
 // Sign out: first make sure nothing is waiting to be saved (if it can't be saved, ask),
 // then wipe this browser's local copy so the next person on this computer sees nothing.
