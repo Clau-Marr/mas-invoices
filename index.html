@@ -5065,7 +5065,7 @@ function showToast(icon, msg) { const t = document.getElementById('toast'); docu
 // >>> RELEASE CHECKLIST: change APP_VERSION below every time a new version is published
 // >>> (any change to this file that people should pick up). Forgetting is harmless (no
 // >>> banner appears for that release) but means old tabs are not told.
-const APP_VERSION = '2026-11-28.1';
+const APP_VERSION = '2026-11-28.2';
 const VERSION_CHECK_EVERY_MS = 10 * 60 * 1000;
 let lastVersionCheck = 0;
 let newVersionShown = null;
@@ -5127,7 +5127,7 @@ function goToUrl(url) { location.replace(url); } // its own function so tests ca
     const u = new URL(location.href);
     if (u.searchParams.has('_v') || u.searchParams.has('_vcheck')) {
       u.searchParams.delete('_v'); u.searchParams.delete('_vcheck');
-      history.replaceState(null, '', u.pathname + (u.search || '') + u.hash);
+      window.history.replaceState(null, '', u.pathname + (u.search || '') + u.hash); // window.: "history" is the invoice list
     }
   } catch (e) { /* cosmetic only */ }
 })();
@@ -5288,7 +5288,7 @@ window.addEventListener('load', async () => {
 // Settings > Manage subscription (and cancel) in one click.
 function openFromEmailLink() {
   if (new URLSearchParams(location.search).get('open') !== 'subscription') return;
-  try { history.replaceState(null, '', location.pathname); } catch (e) { /* fine */ }
+  try { window.history.replaceState(null, '', location.pathname); } catch (e) { /* fine */ } // window.: "history" is the invoice list
   openSettingsModal();
   setTimeout(() => {
     const el = document.getElementById('sub-manage');
