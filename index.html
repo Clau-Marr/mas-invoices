@@ -936,8 +936,8 @@ async function subscribeCheckoutCall(payload) {
 // (consent_log, through the record_consent function) and is required before subscribing. It never blocks
 // viewing, exporting, cancelling a subscription or deleting the account.
 // Keep these four values identical to the ones in auth.html (the sign-up page).
-const TERMS_VERSION = '2026-09-19';
-const PRIVACY_VERSION = '2026-09-25';
+const TERMS_VERSION = 'TOS-PUBDATE-v1';
+const PRIVACY_VERSION = 'PP-PUBDATE-v1';
 const TERMS_CHECKBOX_TEXT = "I am 18 or older and I'm using Novium for my business. I agree to the Terms of Service.";
 const PRIVACY_CHECKBOX_TEXT = "I acknowledge that the Privacy Policy has been provided to me.";
 let termsAccepted = null;     // true / false once checked; null = not known yet (or the check failed)
