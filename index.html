@@ -2381,7 +2381,8 @@ function importSelected() {
     const mileageAmt = ev.miles * (client?.mileageRate || 0);
     const initialStatus = getInitialStatus(client);
     const a = {
-      id: uid(), clientId: ev.clientId, clientName: ev.clientName, clientEmail: ev.clientEmail,
+      id: uid(), sourceEventId: ev.id, // the calendar event it came from, so the list can mark it once invoiced
+      clientId: ev.clientId, clientName: ev.clientName, clientEmail: ev.clientEmail,
       type: ev.assignType, patientName: ev.patientName, po: ev.po, date: ev.date,
       location: ev.location, start: ev.startTime, end: ev.endTime,
       billableHours: ev.billing.billableHours, actualMins: ev.billing.actualMins,
@@ -3863,20 +3864,31 @@ function markSent(skipReset) {
   assignments = assignments.filter(a => !sel.find(s => s.id === a.id));
   pendingNewAssignmentIds = pendingNewAssignmentIds.filter(id => !sel.find(s => s.id === id));
   renderAssignments(); renderHistory();
+  refreshImportListAfterInvoice(sel);
   saveData();
   if (!skipReset) {
+    const num = document.getElementById('inv-num').value;
     showPanel('panel-connect'); setStep(1);
     ['inv-client','inv-email','inv-num','inv-due','inv-payment'].forEach(x => document.getElementById(x).value = '');
     document.getElementById('inv-date').value = '';
-    showToast('✅', 'Invoice sent — status updated to Submitted');
+    showToast('✅', 'Invoice ' + num + ' saved. You\'ll find it in History.');
   }
   return newId;
+}
+
+// After an invoice is saved, the calendar list starts from a clean slate: every box is unticked, and the
+// entries that were just invoiced show as already submitted, so nothing looks selected for a second invoice.
+function refreshImportListAfterInvoice(sentAssignments) {
+  const sentEventIds = new Set(sentAssignments.map(a => a.sourceEventId).filter(Boolean));
+  importedEvents.forEach(ev => { if (sentEventIds.has(ev.id)) ev.alreadyStatus = 'invoice_submitted'; });
+  if (importedEvents.length) renderImportedEvents(); // redraws the list with every box unticked
 }
 
 function markSentAndEmail() {
   const sel = getSelected();
   if (!sel.length) { showToast('⚠️', 'Select at least one assignment'); return; }
   const newId = markSent(true); // skipReset=true so the form doesn't clear before we open Email
+  if (!newId) return; // not saved (for example, assignments from more than one agency): stay on the invoice
   showPanel('panel-connect'); setStep(1);
   ['inv-client','inv-email','inv-num','inv-due','inv-payment'].forEach(x => document.getElementById(x).value = '');
   document.getElementById('inv-date').value = '';
@@ -5065,7 +5077,7 @@ function showToast(icon, msg) { const t = document.getElementById('toast'); docu
 // >>> RELEASE CHECKLIST: change APP_VERSION below every time a new version is published
 // >>> (any change to this file that people should pick up). Forgetting is harmless (no
 // >>> banner appears for that release) but means old tabs are not told.
-const APP_VERSION = '2026-11-28.2';
+const APP_VERSION = '2026-11-28.3';
 const VERSION_CHECK_EVERY_MS = 10 * 60 * 1000;
 let lastVersionCheck = 0;
 let newVersionShown = null;
