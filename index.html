@@ -2007,6 +2007,7 @@ function fetchEvents() {
       // Built once here, not inside parseEvent — see buildEventMatchContext().
       const matchContext = buildEventMatchContext();
       importedEvents = (data.items || []).map(ev => parseEvent(ev, matchContext)).filter(Boolean);
+      linkRecordsToCalendarEvents(importedEvents);
       renderImportedEvents();
       showToast('✅', importedEvents.length + ' assignments found');
     })
@@ -2132,8 +2133,12 @@ if (m[4] && m[4].toUpperCase().startsWith('PO:')) po = m[4].replace(/^PO:/i, '')
   const statusRank = (s) => s === 'paid' ? 2 : s === 'invoice_submitted' ? 1 : 0;
   const bestByStatus = (list) => list.reduce((best, t) => !best || statusRank(t.status) > statusRank(best.status) ? t : best, null);
 
-  let alreadyTracked = null;
-  if (startTime && endTime) {
+  // Strongest match first: a saved record that remembers coming from THIS calendar event. It holds even
+  // if the entry was edited in Novium afterwards (new time, corrected name) or the event was edited in
+  // Google Calendar, which would defeat the date/time/name matching below.
+  let alreadyTracked = (ev.id && ctx.trackedByEventId.get(ev.id)) || null;
+  if (alreadyTracked) ctx.usedIds.add(alreadyTracked.id);
+  if (!alreadyTracked && startTime && endTime) {
     // Narrowed to this date via the prebuilt index instead of scanning every
     // tracked assignment ever logged — the date match alone already rules
     // out the vast majority of a long history before the time comparison.
@@ -2206,6 +2211,7 @@ if (m[4] && m[4].toUpperCase().startsWith('PO:')) po = m[4].replace(/^PO:/i, '')
     rateInfo, billing,
     matched: !!client,
     suggestion,
+    trackedId: alreadyTracked ? alreadyTracked.id : null, // lets fetchEvents link older records to this event
     alreadyStatus: alreadyTracked
       ? (alreadyTracked.status === 'invoice_submitted' || alreadyTracked.status === 'paid'
           ? alreadyTracked.status
@@ -2220,6 +2226,23 @@ if (m[4] && m[4].toUpperCase().startsWith('PO:')) po = m[4].replace(/^PO:/i, '')
       : null,
     isNoShow
   };
+}
+
+// Older saved records (from before entries remembered their calendar event) get linked to it the first
+// time they are recognized by date/time/name, so editing them later no longer breaks the match.
+function linkRecordsToCalendarEvents(events) {
+  const linkedEventIds = new Set(trackedAssignments.map(t => t.sourceEventId).filter(Boolean));
+  const byId = new Map(trackedAssignments.map(t => [t.id, t]));
+  let changed = false;
+  events.forEach(ev => {
+    if (!ev.trackedId || !ev.id || linkedEventIds.has(ev.id)) return;
+    const t = byId.get(ev.trackedId);
+    if (!t || t.sourceEventId) return;
+    t.sourceEventId = ev.id;
+    linkedEventIds.add(ev.id);
+    changed = true;
+  });
+  if (changed) saveData();
 }
 
 // Precomputes lookup structures reused across every event in one import
@@ -2249,8 +2272,11 @@ function buildEventMatchContext() {
   // work on the next calendar re-import.
   const idsInInvoices = new Set();
   history.forEach(h => (h.snapshot || []).forEach(s => idsInInvoices.add(s.id)));
+  // Records that remember which calendar event they came from (sourceEventId; see linkRecordsToCalendarEvents)
+  const trackedByEventId = new Map();
+  trackedAssignments.forEach(t => { if (t.sourceEventId) trackedByEventId.set(t.sourceEventId, t); });
   // Records already paired with a calendar event during this import (see the identical-slot pairing in parseEvent)
-  return { clientsNormalized, trackedByDate, idsInInvoices, usedIds: new Set() };
+  return { clientsNormalized, trackedByDate, trackedByEventId, idsInInvoices, usedIds: new Set() };
 }
 
 // Normalizes text for matching: folds accented letters to their plain equivalent
@@ -2688,6 +2714,8 @@ function saveAssignment() {
     }
   }
   const a = {
+    // An edit keeps everything it doesn't change: the link to the calendar event, payment records, etc.
+    ...(existing || {}),
     id: editingAssignId || uid(), clientId: cid, clientName: c.name, clientEmail: c.email,
     type, patientName, po: document.getElementById('m-po').value, date, location: document.getElementById('m-location').value,
     start, end, billableHours: b.billableHours, actualMins: b.actualMins, billableMins: b.billableMins,
@@ -2695,8 +2723,8 @@ function saveAssignment() {
     mileageRate: c.mileageRate || 0, mileageAmt: mil, fees, feesAmt, total: svc + mil + feesAmt,
     notes: existing ? (existing.notes || '') : '', // no Notes box any more — keep only what an older record already had
     visitStatus: document.getElementById('m-status-flag').value,
-    status: editingAssignId ? (assignments.find(x => x.id === editingAssignId)?.status || initialStatus) : initialStatus,
-    statusHistory: editingAssignId ? (assignments.find(x => x.id === editingAssignId)?.statusHistory || []) : [{ status: initialStatus, date: todayStr() }],
+    status: editingAssignId ? (existing?.status || initialStatus) : initialStatus,
+    statusHistory: editingAssignId ? (existing?.statusHistory || []) : [{ status: initialStatus, date: todayStr() }],
     billingFreq: c.billingFreq || 'single',
     editHistory
   };
@@ -5077,7 +5105,7 @@ function showToast(icon, msg) { const t = document.getElementById('toast'); docu
 // >>> RELEASE CHECKLIST: change APP_VERSION below every time a new version is published
 // >>> (any change to this file that people should pick up). Forgetting is harmless (no
 // >>> banner appears for that release) but means old tabs are not told.
-const APP_VERSION = '2026-11-28.3';
+const APP_VERSION = '2026-11-29.1';
 const VERSION_CHECK_EVERY_MS = 10 * 60 * 1000;
 let lastVersionCheck = 0;
 let newVersionShown = null;
