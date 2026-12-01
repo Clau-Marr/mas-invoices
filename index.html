@@ -622,6 +622,9 @@ textarea{resize:vertical;min-height:70px;}
       ⚠️ Allow Novium to send this email from your Gmail. It can only send messages you write here — it can't read your inbox. <button class="btn btn-primary btn-sm" style="margin-left:6px;" onclick="connectGmail()">Allow Gmail sending</button>
     </div>
   </div>
+  <div id="email-demo-note" style="display:none;margin-bottom:14px;">
+    <div class="info info-gold">🧪 Demo mode: this email is sent only to you, so you can see how an invoice arrives. The subject starts with [DEMO].</div>
+  </div>
   <div class="form-grid" style="margin-bottom:16px;">
     <div class="fg"><label>To</label><input type="email" id="email-to"></div>
     <div class="fg"><label>Subject</label><input type="text" id="email-subject"></div>
@@ -3452,7 +3455,7 @@ function goToStep3() {
   if (!document.getElementById('inv-email').value) document.getElementById('inv-email').value = top.clientEmail || '';
   if (!document.getElementById('inv-date').value) document.getElementById('inv-date').value = todayStr();
   if (!document.getElementById('inv-due').value) document.getElementById('inv-due').value = addDays(todayStr(), 30);
-  if (!document.getElementById('inv-num').value) document.getElementById('inv-num').value = `MAS-${new Date().getFullYear()}-${String(invCounter).padStart(3,'0')}`;
+  if (!document.getElementById('inv-num').value) document.getElementById('inv-num').value = `${invoicePrefix()}-${new Date().getFullYear()}-${String(invCounter).padStart(3,'0')}`;
   renderInvoice();
   ['inv-client','inv-email','inv-num','inv-date','inv-due','inv-terms','inv-payment'].forEach(id => {
     const el = document.getElementById(id);
@@ -3499,7 +3502,7 @@ function buildInvoiceHtml(opts) {
   } = opts;
   return `
     <div class="inv-hdr">
-      <div><div class="inv-logo">${esc(businessInfo.businessName || businessInfo.name || 'Your Business')}${businessInfo.tagline ? '<small>'+esc(businessInfo.tagline)+'</small>' : ''}</div><div style="margin-top:9px;font-size:11px;color:#888;line-height:1.6">${esc(businessInfo.name)}${businessInfo.addr1 ? '<br>'+esc(businessInfo.addr1) : ''}${businessInfo.addr2 ? '<br>'+esc(businessInfo.addr2) : ''}</div></div>
+      <div><div class="inv-logo">${esc(businessInfo.businessName || businessInfo.name || (isDemoMode ? DEMO_BIZ_NAME : 'Your Business'))}${businessInfo.tagline ? '<small>'+esc(businessInfo.tagline)+'</small>' : ''}</div><div style="margin-top:9px;font-size:11px;color:#888;line-height:1.6">${esc(businessInfo.name || ((isDemoMode && !businessInfo.businessName) ? DEMO_PERSON_NAME : ''))}${businessInfo.addr1 ? '<br>'+esc(businessInfo.addr1) : ''}${businessInfo.addr2 ? '<br>'+esc(businessInfo.addr2) : ''}</div></div>
       <div class="inv-meta"><strong>Invoice</strong>#${esc(invoiceNum)}<br>Date: ${fmtDateLong(invoiceDate)}<br>Due: ${dueDate ? fmtDateLong(dueDate) : '—'}<br>Terms: ${esc(terms)}${statusBadgeHtml ? '<br>' + statusBadgeHtml : ''}</div>
     </div>
     <div class="inv-body">
@@ -3519,16 +3522,31 @@ function buildInvoiceHtml(opts) {
       </div>
       ${notes ? `<div style="margin-top:24px;padding:14px 16px;background:var(--canvas);border-radius:8px;font-size:12px;color:var(--ink3)">${esc(notes)}</div>` : ''}
     </div>
-    <div class="inv-foot"><div class="inv-foot-note">${esc(businessInfo.businessName || businessInfo.name || '')}</div><div class="inv-foot-note">Thank you for your business.<br><span style="font-size:9px;opacity:.6;">Powered by Novium</span></div></div>`;
+    <div class="inv-foot"><div class="inv-foot-note">${esc(businessInfo.businessName || businessInfo.name || (isDemoMode ? DEMO_BIZ_NAME : ''))}</div><div class="inv-foot-note">Thank you for your business.<br><span style="font-size:9px;opacity:.6;">Powered by Novium</span></div></div>`;
 }
 
 const PENDING_STATUS_BADGE = `<span style="display:inline-block;margin-top:8px;padding:4px 12px;background:var(--teal);color:white;border-radius:20px;font-size:10px;font-weight:600;letter-spacing:.06em">PENDING</span>`;
+
+// The first part of automatic invoice numbers (INV-2026-001). An account that already has
+// invoices keeps the prefix it has been using (e.g. MAS-); a brand-new account gets the neutral INV.
+function invoicePrefix() {
+  for (const h of history) {
+    const m = /^([A-Za-z0-9]{1,12})-\d{4}-\d+$/.exec(String(h.num || ''));
+    if (m) return m[1];
+  }
+  return 'INV';
+}
+
+// Demo mode only: an account that hasn't filled in Business settings yet still shows a
+// complete-looking sample sender on the invoice and in the demo email.
+const DEMO_BIZ_NAME = 'Sample Interpreting Services';
+const DEMO_PERSON_NAME = 'Sample Interpreter';
 
 function renderInvoice() {
   const sel = getSelected();
   const cN = document.getElementById('inv-client').value || 'Client';
   const cE = document.getElementById('inv-email').value || '';
-  const iN = document.getElementById('inv-num').value || 'MAS-001';
+  const iN = document.getElementById('inv-num').value || (invoicePrefix() + '-001');
   const iD = document.getElementById('inv-date').value || todayStr();
   const iDu = document.getElementById('inv-due').value || addDays(iD, 30);
   const terms = document.getElementById('inv-terms').value || 'Net 30';
@@ -3649,9 +3667,15 @@ function viewPendingEmailPdf() {
 // The email's subject + message. 'invoice' = the original wording; 'reminder' = a payment
 // reminder for an invoice that is still unpaid (or partly paid). Either way the same invoice
 // PDF is attached and nothing new is created.
+const DEMO_SUBJECT_TAG = '[DEMO] ';
 function invoiceEmailText(h, wording) {
-  const biz = businessInfo.businessName || businessInfo.name;
-  const signature = `Thank you,\n${businessInfo.name}${businessInfo.businessName ? '\n' + businessInfo.businessName : ''}`;
+  const noNames = !businessInfo.businessName && !businessInfo.name;
+  const pName = (isDemoMode && noNames) ? DEMO_PERSON_NAME : businessInfo.name;
+  const bName = (isDemoMode && noNames) ? DEMO_BIZ_NAME : businessInfo.businessName;
+  const biz = bName || pName;
+  const signature = `Thank you,\n${pName}${bName ? '\n' + bName : ''}`;
+  const demoTag = isDemoMode ? DEMO_SUBJECT_TAG : '';
+  const demoNote = isDemoMode ? 'This is a demo invoice sent from Novium\'s demo mode. Nothing in it is real.\n\n' : '';
   if (wording === 'reminder') {
     const roll = invoiceRollup(h, buildTrackedAssignmentsById());
     const billed = roll.total > 0 ? roll.totalBilled : h.total;
@@ -3661,13 +3685,13 @@ function invoiceEmailText(h, wording) {
       ? `This is a friendly reminder that invoice ${h.num}, sent on ${sentOn}, still has a balance of $${due.toFixed(2)} (of $${billed.toFixed(2)}).`
       : `This is a friendly reminder that invoice ${h.num}, sent on ${sentOn}, is still unpaid. The amount due is $${due.toFixed(2)}.`;
     return {
-      subject: `Reminder: Invoice ${h.num} from ${biz} — $${due.toFixed(2)} due`,
-      body: `Hi,\n\n${line}\n\nA copy of the invoice is attached for your convenience.\n\n${signature}`
+      subject: `${demoTag}Reminder: Invoice ${h.num} from ${biz} — $${due.toFixed(2)} due`,
+      body: `${demoNote}Hi,\n\n${line}\n\nA copy of the invoice is attached for your convenience.\n\n${signature}`
     };
   }
   return {
-    subject: `Invoice ${h.num} from ${biz} — $${h.total.toFixed(2)}`,
-    body: `Hi,\n\nPlease find attached invoice ${h.num} for interpretation services, totaling $${h.total.toFixed(2)}.\n\n${h.notes ? h.notes + '\n\n' : ''}${signature}`
+    subject: `${demoTag}Invoice ${h.num} from ${biz} — $${h.total.toFixed(2)}`,
+    body: `${demoNote}Hi,\n\nPlease find attached invoice ${h.num} for interpretation services, totaling $${h.total.toFixed(2)}.\n\n${h.notes ? h.notes + '\n\n' : ''}${signature}`
   };
 }
 let emailWording = 'invoice';
@@ -3695,7 +3719,12 @@ function openEmailModal(historyId, fromHistory) {
   pendingEmailPdfBase64 = null;
 
   document.getElementById('email-history-id').value = historyId;
-  document.getElementById('email-to').value = h.clientEmail || '';
+  // Demo mode: the email can only go to the signed-in person's own address, never to the
+  // (made-up or real) client address, so a demo can't email anyone else by accident.
+  const emailToEl = document.getElementById('email-to');
+  emailToEl.value = isDemoMode ? ((currentUser && currentUser.email) || '') : (h.clientEmail || '');
+  emailToEl.readOnly = !!isDemoMode;
+  document.getElementById('email-demo-note').style.display = isDemoMode ? 'block' : 'none';
   const unpaid = fromHistory && invoiceRollup(h, buildTrackedAssignmentsById()).status !== 'paid';
   setEmailWording(h, unpaid ? 'reminder' : 'invoice');
   document.getElementById('email-wording-switch').style.display = unpaid ? 'block' : 'none';
@@ -3837,9 +3866,16 @@ function sendInvoiceEmail() {
   if (!hasGoogleScope(SCOPE_GMAIL_SEND)) { showToast('⚠️', 'Allow Gmail sending first'); return; }
   if (!pendingEmailPdfBase64) { showToast('⚠️', 'PDF is still generating — wait a moment'); return; }
 
-  const to = document.getElementById('email-to').value.trim();
-  const subject = document.getElementById('email-subject').value.trim();
+  let to = document.getElementById('email-to').value.trim();
+  let subject = document.getElementById('email-subject').value.trim();
   const body = document.getElementById('email-body').value;
+  if (isDemoMode) {
+    // Enforced here too (not only in the form): a demo email always goes to the person's own
+    // address and is always marked [DEMO].
+    to = (currentUser && currentUser.email) || '';
+    if (!to) { showToast('⚠️', 'Demo emails can only be sent to your own sign-in email'); return; }
+    if (subject.indexOf(DEMO_SUBJECT_TAG) !== 0) subject = DEMO_SUBJECT_TAG + subject;
+  }
   if (!to) { showToast('⚠️', 'Enter a recipient email'); return; }
 
   const h = history.find(x => x.id === pendingEmailHistoryId);
@@ -5169,7 +5205,7 @@ function showToast(icon, msg) { const t = document.getElementById('toast'); docu
 // >>> RELEASE CHECKLIST: change APP_VERSION below every time a new version is published
 // >>> (any change to this file that people should pick up). Forgetting is harmless (no
 // >>> banner appears for that release) but means old tabs are not told.
-const APP_VERSION = '2026-12-01.3';
+const APP_VERSION = '2026-12-01.4';
 const VERSION_CHECK_EVERY_MS = 10 * 60 * 1000;
 let lastVersionCheck = 0;
 let newVersionShown = null;
