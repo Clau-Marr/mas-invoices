@@ -80,6 +80,7 @@ textarea{resize:vertical;min-height:70px;}
 .badge-partial{background:var(--gold-light);color:#7a5a10;}
 .badge-short{background:var(--red-light);color:var(--red);}
 .badge-noshow{background:var(--red-light);color:var(--red);}
+.badge-overdue{background:var(--red-light);color:var(--red);font-weight:600;}
 .badge-latecancel{background:var(--gold-light);color:#7a5a10;}
 .badge-doublebooked{background:var(--purple-light);color:var(--purple);}
 .hist-row-new{display:grid;grid-template-columns:110px 1fr 90px 90px 100px 290px;gap:10px;padding:13px 16px;border-radius:8px;font-size:13px;align-items:center;border:1.5px solid transparent;}
@@ -614,7 +615,7 @@ textarea{resize:vertical;min-height:70px;}
 <!-- MODAL: EMAIL INVOICE -->
 <div class="modal-bg" id="email-modal" style="display:none" onclick="if(event.target===this)closeModal('email-modal')">
 <div class="modal" style="max-width:560px;">
-  <div class="modal-title">Email invoice</div>
+  <div class="modal-title" id="email-modal-title">Email invoice</div>
   <input type="hidden" id="email-history-id">
   <div id="email-gmail-warning" style="display:none;margin-bottom:14px;">
     <div class="info info-gold">
@@ -626,6 +627,7 @@ textarea{resize:vertical;min-height:70px;}
     <div class="fg"><label>Subject</label><input type="text" id="email-subject"></div>
     <div class="fg"><label>Message</label><textarea id="email-body" style="min-height:140px;"></textarea></div>
   </div>
+  <div id="email-wording-switch" style="display:none;font-size:12px;margin:-6px 0 14px;"><a href="#" id="email-wording-link" onclick="switchEmailWording();return false;" style="color:var(--teal);"></a></div>
   <div id="email-attachment-preview" style="margin-bottom:16px;padding:12px 14px;background:var(--canvas);border-radius:var(--r-sm);font-size:12px;color:var(--ink3);display:flex;align-items:center;justify-content:space-between;gap:10px;">
     <div style="display:flex;align-items:center;gap:10px;">
       <span style="font-size:20px;">📎</span>
@@ -3644,7 +3646,49 @@ function viewPendingEmailPdf() {
   }
 }
 
-function openEmailModal(historyId) {
+// The email's subject + message. 'invoice' = the original wording; 'reminder' = a payment
+// reminder for an invoice that is still unpaid (or partly paid). Either way the same invoice
+// PDF is attached and nothing new is created.
+function invoiceEmailText(h, wording) {
+  const biz = businessInfo.businessName || businessInfo.name;
+  const signature = `Thank you,\n${businessInfo.name}${businessInfo.businessName ? '\n' + businessInfo.businessName : ''}`;
+  if (wording === 'reminder') {
+    const roll = invoiceRollup(h, buildTrackedAssignmentsById());
+    const billed = roll.total > 0 ? roll.totalBilled : h.total;
+    const due = Math.max(0, billed - (roll.total > 0 ? roll.totalReceived : 0));
+    const sentOn = fmtDateLong(h.date);
+    const line = roll.status === 'partial'
+      ? `This is a friendly reminder that invoice ${h.num}, sent on ${sentOn}, still has a balance of $${due.toFixed(2)} (of $${billed.toFixed(2)}).`
+      : `This is a friendly reminder that invoice ${h.num}, sent on ${sentOn}, is still unpaid. The amount due is $${due.toFixed(2)}.`;
+    return {
+      subject: `Reminder: Invoice ${h.num} from ${biz} — $${due.toFixed(2)} due`,
+      body: `Hi,\n\n${line}\n\nA copy of the invoice is attached for your convenience.\n\n${signature}`
+    };
+  }
+  return {
+    subject: `Invoice ${h.num} from ${biz} — $${h.total.toFixed(2)}`,
+    body: `Hi,\n\nPlease find attached invoice ${h.num} for interpretation services, totaling $${h.total.toFixed(2)}.\n\n${h.notes ? h.notes + '\n\n' : ''}${signature}`
+  };
+}
+let emailWording = 'invoice';
+function setEmailWording(h, wording) {
+  emailWording = wording;
+  const t = invoiceEmailText(h, wording);
+  document.getElementById('email-subject').value = t.subject;
+  document.getElementById('email-body').value = t.body;
+  document.getElementById('email-wording-link').textContent = wording === 'reminder'
+    ? 'Use the original invoice message instead' : 'Use the payment reminder message instead';
+  document.getElementById('email-modal-title').textContent = wording === 'reminder' ? 'Send payment reminder' : 'Email invoice';
+  document.getElementById('email-send-btn').textContent = wording === 'reminder' ? '📧 Send reminder' : '📧 Send invoice';
+}
+function switchEmailWording() {
+  const h = history.find(x => x.id === pendingEmailHistoryId);
+  if (h) setEmailWording(h, emailWording === 'reminder' ? 'invoice' : 'reminder');
+}
+
+// fromHistory: opened from the History list. An invoice that isn't fully paid then starts with
+// the reminder wording (with a link to switch back); right after creating an invoice it's the original wording.
+function openEmailModal(historyId, fromHistory) {
   const h = history.find(x => x.id === historyId);
   if (!h) return;
   pendingEmailHistoryId = historyId;
@@ -3652,14 +3696,9 @@ function openEmailModal(historyId) {
 
   document.getElementById('email-history-id').value = historyId;
   document.getElementById('email-to').value = h.clientEmail || '';
-  document.getElementById('email-subject').value = `Invoice ${h.num} from ${businessInfo.businessName || businessInfo.name} — $${h.total.toFixed(2)}`;
-  document.getElementById('email-body').value =
-`Hi,
-
-Please find attached invoice ${h.num} for interpretation services, totaling $${h.total.toFixed(2)}.
-
-${h.notes ? h.notes + '\n\n' : ''}Thank you,
-${businessInfo.name}${businessInfo.businessName ? '\n' + businessInfo.businessName : ''}`;
+  const unpaid = fromHistory && invoiceRollup(h, buildTrackedAssignmentsById()).status !== 'paid';
+  setEmailWording(h, unpaid ? 'reminder' : 'invoice');
+  document.getElementById('email-wording-switch').style.display = unpaid ? 'block' : 'none';
 
   // Show warning if Gmail isn't connected
   const gmailWarning = document.getElementById('email-gmail-warning');
@@ -4262,7 +4301,8 @@ function renderHistory() {
       ? `<button class="btn btn-teal btn-xs" onclick="openMarkPaidModal('bulk','${h.id}')">💰 Mark all paid</button>`
       : '';
     const reprintBtn = h.snapshot ? `<button class="btn btn-outline btn-xs" onclick="reprintInvoice('${h.id}')">🖨 View/Print</button>` : '';
-    const emailBtn = h.snapshot ? `<button class="btn btn-purple btn-xs" onclick="openEmailModal('${h.id}')">📧 Email</button>` : '';
+    const emailBtn = h.snapshot ? `<button class="btn btn-purple btn-xs" onclick="openEmailModal('${h.id}', true)" title="${roll.status === 'paid' ? 'Email this invoice again' : 'Email a payment reminder with this invoice attached'}">📧 Email</button>` : '';
+    const overdue = roll.status !== 'paid' && roll.total > 0 && isOverdueDate(h.date) ? OVERDUE_BADGE : '';
     const deleteBtn = `<button class="btn btn-danger btn-xs" onclick="deleteInvoice('${h.id}')" title="Delete this invoice record">✕</button>`;
     const expandBtn = `<button class="btn btn-ghost btn-xs" onclick="toggleInvoiceExpand('${h.id}')"><span id="exp-chevron-${h.id}">${autoOpen ? '▾' : '▸'}</span> ${roll.total} assignment${roll.total === 1 ? '' : 's'}</button>`;
 
@@ -4273,7 +4313,7 @@ function renderHistory() {
           <div style="font-size:11px;color:var(--ink3);margin-top:2px;">${esc(h.client)} · ${fmtDateShort(h.date)}</div>
         </div>
         <div style="font-weight:600;">$${h.total.toFixed(2)}</div>
-        <div>${statusBadge}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">${statusBadge}${overdue}</div>
         <div style="display:flex;gap:4px;flex-wrap:wrap;">${expandBtn}${bulkBtn}${reprintBtn}${emailBtn}${deleteBtn}</div>
       </div>
       <div id="exp-body-${h.id}" style="display:${autoOpen ? 'block' : 'none'};border-top:1px solid var(--canvas2);padding:2px 18px 12px;">
@@ -4632,8 +4672,29 @@ function outstandingAssignments() {
   return unpaid;
 }
 function invoiceNumForAssignment(assignId) {
-  const h = history.find(hh => (hh.snapshot || []).some(s => s.id === assignId));
+  const h = invoiceForAssignment(assignId);
   return h ? h.num : '—';
+}
+function invoiceForAssignment(assignId) {
+  return history.find(hh => (hh.snapshot || []).some(s => s.id === assignId)) || null;
+}
+
+// ── OVER 2 MONTHS ─────────────────────────────────────────
+// An invoice that isn't fully paid gets a red "Over 2 months" label once two calendar months
+// have passed since its invoice date (sent Oct 3 → labelled from Dec 3; Dec 31 → from Feb 28/29).
+const OVERDUE_MONTHS = 2;
+const OVERDUE_BADGE = '<span class="badge badge-overdue" title="Unpaid for more than 2 months since the invoice date">⏰ Over 2 months</span>';
+function isOverdueDate(dateStr, todayOverride) {
+  if (!dateStr) return false;
+  const d = new Date(dateStr + 'T12:00:00');
+  if (isNaN(d.getTime())) return false;
+  const day = d.getDate();
+  d.setDate(1);
+  d.setMonth(d.getMonth() + OVERDUE_MONTHS);
+  const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  d.setDate(Math.min(day, lastDay));
+  const limit = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  return (todayOverride || todayStr()) >= limit;
 }
 
 function renderOutstanding() {
@@ -4713,7 +4774,7 @@ function renderOutstanding() {
         const remaining = remainingOwedFor(a);
         return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--canvas);font-size:12px;">
         <div style="flex:1;min-width:0;">
-          <div style="font-weight:500;">${fmtDateShort(a.date)} · ${esc(a.patientName)} <span style="color:var(--ink3);font-weight:400;">— ${esc(a.type)}</span></div>
+          <div style="font-weight:500;">${fmtDateShort(a.date)} · ${esc(a.patientName)} <span style="color:var(--ink3);font-weight:400;">— ${esc(a.type)}</span>${(() => { const inv = invoiceForAssignment(a.id); return inv && isOverdueDate(inv.date) ? ' ' + OVERDUE_BADGE : ''; })()}</div>
           <div style="font-size:11px;color:var(--ink3);margin-top:2px;">Invoice ${invoiceNumFor(a.id)}${partial ? ` · $${amountReceivedFor(a).toFixed(2)} of $${a.total.toFixed(2)} received` : ''}</div>
         </div>
         <div style="text-align:right;">
@@ -5108,7 +5169,7 @@ function showToast(icon, msg) { const t = document.getElementById('toast'); docu
 // >>> RELEASE CHECKLIST: change APP_VERSION below every time a new version is published
 // >>> (any change to this file that people should pick up). Forgetting is harmless (no
 // >>> banner appears for that release) but means old tabs are not told.
-const APP_VERSION = '2026-12-01.1';
+const APP_VERSION = '2026-12-01.3';
 const VERSION_CHECK_EVERY_MS = 10 * 60 * 1000;
 let lastVersionCheck = 0;
 let newVersionShown = null;
