@@ -936,8 +936,8 @@ async function subscribeCheckoutCall(payload) {
 // (consent_log, through the record_consent function) and is required before subscribing. It never blocks
 // viewing, exporting, cancelling a subscription or deleting the account.
 // Keep these four values identical to the ones in auth.html (the sign-up page).
-const TERMS_VERSION = 'TOS-PUBDATE-v1';
-const PRIVACY_VERSION = 'PP-PUBDATE-v1';
+const TERMS_VERSION = 'TOS-2026-12-01-v1';
+const PRIVACY_VERSION = 'PP-2026-12-01-v1';
 const TERMS_CHECKBOX_TEXT = "I am 18 or older and I'm using Novium for my business. I agree to the Terms of Service.";
 const PRIVACY_CHECKBOX_TEXT = "I acknowledge that the Privacy Policy has been provided to me.";
 let termsAccepted = null;     // true / false once checked; null = not known yet (or the check failed)
@@ -5108,7 +5108,7 @@ function showToast(icon, msg) { const t = document.getElementById('toast'); docu
 // >>> RELEASE CHECKLIST: change APP_VERSION below every time a new version is published
 // >>> (any change to this file that people should pick up). Forgetting is harmless (no
 // >>> banner appears for that release) but means old tabs are not told.
-const APP_VERSION = '2026-11-29.2';
+const APP_VERSION = '2026-12-01.1';
 const VERSION_CHECK_EVERY_MS = 10 * 60 * 1000;
 let lastVersionCheck = 0;
 let newVersionShown = null;
